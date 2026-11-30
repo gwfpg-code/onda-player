@@ -17,6 +17,7 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Eventi e reazioni: collegamento con Onda (WebSocket), esecutore delle reazioni, webhook locale | `src/main/onda/events.ts`, `src/main/onda/onda-reactions.js`, `src/main/onda/localwebhook.ts` |
 | Installer: MSI "Onda Player" con UpgradeCode proprio e proprietà `ONDA_URL`, .deb, snap `onda-player` | `installer/windows/`, `forge.config.cjs`, `snap/` |
 | Controllo remoto (VNC) dalla console di Onda: TightVNC su Windows, x11vnc su Linux, solo su 127.0.0.1, collegamento in uscita verso Onda | `src/main/onda/remote.ts`, `forge.config.cjs`, `.github/workflows/onda-build.yml`, `snap/` |
+| Scanner di codici a barre USB e scheda prodotto dal catalogo in cache | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda
@@ -280,4 +281,25 @@ funzione della licenza) apre lo schermo del player nel browser, con mouse e tast
   ferma. Registro: righe `[ONDA] Controllo remoto: …`.
 - **Prova automatica (Linux):** nel repository di Onda, `sh tests/e2e/run.sh remote-player` compila questo modulo e lo
   prova con x11vnc su uno schermo virtuale e la pagina della console (noVNC) in Chromium.
+
+## Scanner e scheda prodotto (dalla 4.0.13-onda.23)
+
+Con il catalogo prodotti e gli eventi attivi per il cliente (Onda 0.37.0 o successiva), uno **scanner USB in modalità
+tastiera** collegato al PC del player apre la scheda dell'articolo letto.
+
+- **Riconoscimento:** il player guarda i tasti che arrivano alla sua finestra (`before-input-event`) e riconosce la
+  raffica dello scanner con `onda-scanner.js`, **copia identica** di `backend/app/static/js/onda-scanner.js` di Onda
+  (quando cambia là va ricopiato qui; la prova `tests/e2e/run.sh product-player` di Onda controlla che siano uguali).
+  Lo scanner scrive molto più veloce di una persona e chiude con Invio: dal secondo tasto veloce in poi i tasti non
+  arrivano allo schermo. Codici normalizzati come in Onda (UPC-A ed EAN-13 senza zeri iniziali → EAN-13).
+- **Catalogo in cache:** il pacchetto regole porta `catalog.version`; quando cambia il player scarica
+  `/api/player/catalog` (articoli della sua sede con il prezzo della sede, schede, tema), le foto e `product-card.js`
+  / `.css` di Onda in `<dati>/onda/catalog`. Funziona anche senza rete.
+- **Scheda:** pagina del server interno `http://127.0.0.1:9696/onda/product?app=<id>`, che Onda mette nel layout di
+  reazione (interruzione o zona del cambio template). Legge l'ultimo codice (`/onda/product.json`) e si aggiorna da sola
+  a ogni lettura, senza tornare al loop. Codice non trovato: il testo scelto nell'app ("Articolo non disponibile").
+- **Evento:** ogni lettura è un evento `barcode.scanned` della fonte con quel tipo (Onda › Eventi › Fonti › Scanner),
+  eseguito subito con le regole in memoria e riferito a Onda: `{code, product, name, found: "sì"}`; un codice non
+  trovato va **solo come impronta** (`code_hash`, SHA-256 troncato), mai in chiaro (privacy: tessere, documenti).
+- Registro: righe `[ONDA] Scanner: …` e `[ONDA] Catalogo …`.
 
