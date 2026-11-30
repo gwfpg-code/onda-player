@@ -34,6 +34,7 @@ import { dataDir } from './onda';
 import { deviceIdentity, hello, managedByOnda, ondaUrl } from './provision';
 import { notePlay } from './playback';
 import { handleRemote } from './remote';
+import { noteRemoteScan, syncCatalog } from './catalog';
 
 type Trigger = (code: string) => Promise<void>;
 type Item = { media: string; kind: string; name: string; duration: number; trigger?: string };
@@ -305,6 +306,9 @@ export function execute(event: any, ref: Ref, recvAt: number = Date.now()): any 
 }
 
 function onEvent(eventId: number, event: any, recvAt: number) {
+  if (event?.type === 'barcode.scanned') {
+    noteRemoteScan(event.data || {}, pkg?.timezone);     // codice da Onda (prova, webhook): anche la scheda lo mostra
+  }
   const d = execute(event, { event_id: eventId }, recvAt);
   if (d) {
     send({ type: 'outcome', event_id: eventId, rule_id: d.rule_id, result: d.result, detail: d.detail,
@@ -371,6 +375,7 @@ function onRules(next: any) {
     mandatoryIds = new Set([...(next.loop?.mandatory_widgets || []), ...(prev?.mandatory_widgets || [])]);
     loopIds = new Set([...(next.loop?.widgets || []), ...(prev?.widgets || [])]);
     applyLocalWebhook(next.local_webhook);
+    syncCatalog(next.catalog);                                // catalogo prodotti per lo scanner, se cambiato
     try {
       mkdirSync(join(dataDir(), 'onda'), { recursive: true });
       writeFileSync(rulesFile(), JSON.stringify(next));      // per il webhook locale anche senza rete all'avvio

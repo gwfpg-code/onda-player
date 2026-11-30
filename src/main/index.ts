@@ -27,6 +27,8 @@ import { describeDisplays, targetDisplay } from './onda/onda';
 import { guardWindow, initOnda, playerOpts } from './onda/provision';
 import { initEvents } from './onda/events';
 import { stopRemote } from './onda/remote';
+import { attachScanner } from './onda/scanner';
+import { initCatalog } from './onda/catalog';
 import { notePlay } from './onda/playback';
 import { keepDisplayAwake } from './onda/power';
 import { join } from 'path';
@@ -917,6 +919,10 @@ const createWindow = async () => {
     // Apply again once shown, as some window managers place a new window themselves
     applyWindowGeometry(mainWindow);
   })
+
+  // Onda: scanner di codici a barre USB (modalità tastiera) sulla finestra del player, catalogo in cache
+  attachScanner(mainWindow);
+  initCatalog();
 
   // Restore the restart-on-crash behaviour the legacy player got from its watchdog process.
   installCrashRecovery(mainWindow);

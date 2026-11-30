@@ -18,6 +18,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
+import { catalogFile, catalogImage, productPage, productState } from './onda/catalog';
 import { splashFile } from './onda/onda';
 import { splashMode } from './onda/provision';
 import { reportListen } from './onda/fileserver';
@@ -86,6 +87,24 @@ export async function createFileServer(
       return;
     }
     res.sendFile(join(app.getAppPath(), 'resources', 'onda-splash.svg'));    // logo Onda animato
+  });
+
+  // Onda: scheda prodotto (scanner) dal catalogo in cache, vedi onda/catalog.ts
+  server.get('/onda/product', (_req, res) => {
+    res.set('Cache-Control', 'no-store').type('html').send(productPage());
+  });
+  server.get('/onda/product.json', (req, res) => {
+    res.set('Cache-Control', 'no-store').json(productState(`${req.query.app || ''}`.slice(0, 40)));
+  });
+  for (const name of ['product-card.js', 'product-card.css']) {
+    server.get(`/onda/${name}`, (_req, res) => {
+      const f = catalogFile(name);
+      return f ? res.set('Cache-Control', 'no-store').sendFile(f) : res.sendStatus(404);
+    });
+  }
+  server.get('/onda/catalog/img/:file', (req, res) => {
+    const f = catalogImage(req.params.file);
+    return f ? res.sendFile(f) : res.sendStatus(404);
   });
 
   // Optional: list all files if /files/ is accessed directly
