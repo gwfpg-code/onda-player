@@ -1,0 +1,23 @@
+name: 'Onda Player - prove'
+
+# Prove delle parti di Onda che vogliono Electron vero (sulla VM di collaudo Electron 43 non parte: niente AVX).
+on:
+  push:
+    branches: ['**']
+    paths: ['src/main/onda/**', 'test/onda/**', 'scripts/test-touch.sh', '.github/workflows/onda-test.yml']
+  workflow_dispatch:
+
+jobs:
+  touch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: 'npm' }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+      - name: Schermo touch in Electron
+        run: sh scripts/test-touch.sh
+        env: { XVFB: 'xvfb-run -a' }
+      - name: Build completa
+        run: npm run build

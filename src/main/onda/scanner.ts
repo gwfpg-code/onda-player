@@ -20,24 +20,27 @@ let detectorFor = '';              // impostazioni con cui è stato creato (camb
 let warned = false;
 
 export function attachScanner(win: BrowserWindow) {
-  win.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || input.control || input.alt || input.meta) {
-      return;
-    }
-    const opts = scannerOptions();
-    const key = JSON.stringify(opts);
-    if (!detector || key !== detectorFor) {
-      detector = new (scannerLib().ScanDetector)(opts);
-      detectorFor = key;
-    }
-    const r = detector.feed(input.key, Date.now());
-    if (r.swallow) {
-      event.preventDefault();
-    }
-    if (r.code) {
-      onCode(r.code);
-    }
-  });
+  win.webContents.on('before-input-event', scannerKey);
+}
+
+/** Tasti di una vista del player (anche la pagina dello schermo touch): la raffica dello scanner diventa un codice. */
+export function scannerKey(event: Electron.Event, input: Electron.Input) {
+  if (input.type !== 'keyDown' || input.control || input.alt || input.meta) {
+    return;
+  }
+  const opts = scannerOptions();
+  const key = JSON.stringify(opts);
+  if (!detector || key !== detectorFor) {
+    detector = new (scannerLib().ScanDetector)(opts);
+    detectorFor = key;
+  }
+  const r = detector.feed(input.key, Date.now());
+  if (r.swallow) {
+    event.preventDefault();
+  }
+  if (r.code) {
+    onCode(r.code);
+  }
 }
 
 /** Un codice letto (anche dalla prova in Onda): scheda e regole. */

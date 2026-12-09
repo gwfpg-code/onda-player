@@ -1,0 +1,103 @@
+/*
+ * Onda – schermi touch: navigazione di pagine web dallo schermo, poi ritorno ai contenuti.
+ *
+ * Unico codice per il client web (play.js) e Onda Player, che ne tiene una copia IDENTICA in
+ * src/main/onda/onda-touch.js (come onda-scanner.js): quando cambia qui va ricopiato là. Prove:
+ * tests/js/onda-touch.test.cjs. touch.py di Onda (Python) controlla la configurazione con le stesse regole.
+ *
+ * Configurazione dello schermo (da Onda): pagine (1-4, la prima si apre al tocco), domini in più dove si può
+ * navigare, secondi senza tocchi prima dell'avviso, durata del conto alla rovescia, scritta d'invito.
+ * Si naviga solo in https e solo nei domini delle pagine (con i loro sottodomini) o in quelli aggiunti.
+ *
+ * Session: chi la usa segnala ogni tocco o pagina nuova con activity() e chiama tick() ogni secondo:
+ *   browsing → (idle_s senza tocchi) → countdown (countdown_s, "I contenuti riprendono tra N s") → end.
+ * Un tocco durante il conto alla rovescia lo annulla e si continua a navigare.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) { module.exports = factory(); } else { root.OndaTouch = factory(); }
+}(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  var DEFAULTS = { idle_s: 60, countdown_s: 10, invite: "Tocca lo schermo per esplorare" };
+  var MAX_PAGES = 4, MAX_DOMAINS = 20;
+
+  function host(url) {
+    var m = /^https:\/\/([^/?#:@]+)(?::\d+)?(?:[/?#]|$)/i.exec(String(url || "").trim());
+    return m ? m[1].toLowerCase().replace(/\.$/, "") : null;
+  }
+
+  /** "www.esempio.it" → "esempio.it"; tiene solo nomi di dominio validi. */
+  function cleanDomain(d) {
+    var s = String(d || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "")
+      .replace(/:\d+$/, "").replace(/^\*\./, "").replace(/^www\./, "").replace(/\.$/, "");
+    return /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(s) ? s : null;
+  }
+
+  function int(v, def, min, max) {
+    var n = parseInt(v, 10);
+    if (isNaN(n)) { n = def; }
+    return Math.max(min, Math.min(max, n));
+  }
+
+  /** Configurazione pulita, o null se la modalità touch è spenta o non ha pagine valide. */
+  function normalize(cfg) {
+    if (!cfg || cfg.enabled === false) { return null; }
+    var pages = [];
+    (cfg.pages || []).forEach(function (p) {
+      if (pages.length < MAX_PAGES && p && host(p.url)) {
+        pages.push({ label: String(p.label || host(p.url)).slice(0, 40), url: String(p.url).trim().slice(0, 500) });
+      }
+    });
+    if (!pages.length) { return null; }
+    var domains = [];
+    pages.map(function (p) { return cleanDomain(host(p.url)); }).concat((cfg.domains || []).map(cleanDomain))
+      .forEach(function (d) { if (d && domains.indexOf(d) < 0 && domains.length < MAX_DOMAINS + MAX_PAGES) { domains.push(d); } });
+    return {
+      pages: pages, domains: domains,
+      idle_s: int(cfg.idle_s, DEFAULTS.idle_s, 15, 1800),
+      countdown_s: int(cfg.countdown_s, DEFAULTS.countdown_s, 3, 60),
+      invite: cfg.invite == null ? DEFAULTS.invite : String(cfg.invite).slice(0, 80)
+    };
+  }
+
+  /** Si può aprire questo indirizzo? Solo https, nei domini ammessi o nei loro sottodomini. */
+  function allowed(url, cfg) {
+    var h = host(url);
+    if (!h || !cfg) { return false; }
+    for (var i = 0; i < cfg.domains.length; i++) {
+      var d = cfg.domains[i];
+      if (h === d || h.slice(-(d.length + 1)) === "." + d) { return true; }
+    }
+    return false;
+  }
+
+  function Session(cfg, now) {
+    this.cfg = cfg;
+    this.last = now;
+    this.phase = "browsing";
+  }
+  /** Un tocco, una pagina nuova, un tasto: si ricomincia a contare (e si annulla il conto alla rovescia). */
+  Session.prototype.activity = function (now) {
+    if (this.phase === "end") { return; }
+    this.last = now;
+    this.phase = "browsing";
+  };
+  /** { phase: "browsing" } | { phase: "countdown", left: secondi } | { phase: "end" } */
+  Session.prototype.tick = function (now) {
+    if (this.phase === "end") { return { phase: "end" }; }
+    var idle = (now - this.last) / 1000, c = this.cfg;
+    if (idle < c.idle_s) { this.phase = "browsing"; return { phase: "browsing" }; }
+    var left = Math.ceil(c.idle_s + c.countdown_s - idle);
+    if (left <= 0) { this.phase = "end"; return { phase: "end" }; }
+    this.phase = "countdown";
+    return { phase: "countdown", left: left };
+  };
+  Session.prototype.end = function () { this.phase = "end"; };
+
+  function countdownText(left) {
+    return "I contenuti riprendono tra " + left + (left === 1 ? " secondo" : " secondi");
+  }
+
+  return { normalize: normalize, allowed: allowed, host: host, cleanDomain: cleanDomain, Session: Session,
+           countdownText: countdownText, DEFAULTS: DEFAULTS, MAX_PAGES: MAX_PAGES };
+}));

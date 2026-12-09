@@ -35,6 +35,7 @@ import { deviceIdentity, hello, managedByOnda, ondaUrl } from './provision';
 import { notePlay } from './playback';
 import { handleRemote } from './remote';
 import { noteContact, noteRemoteScan, syncCatalog } from './catalog';
+import { closeTouch } from './touch';
 
 type Trigger = (code: string) => Promise<void>;
 type Item = { media: string; kind: string; name: string; duration: number; trigger?: string };
@@ -252,6 +253,7 @@ function ruleKind(ruleId: string | null): string {
 }
 
 function startReaction(view: View, ref: Ref, recvAt?: number) {
+  closeTouch();                            // un evento (es. lo scanner) vale più della navigazione dello schermo touch
   if (recvAt !== undefined) {
     startMeasure(ref, view.rule_id, recvAt);   // solo se parte subito: un'attesa voluta non è un ritardo
   }

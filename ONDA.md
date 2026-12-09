@@ -18,6 +18,7 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Installer: MSI "Onda Player" con UpgradeCode proprio e proprietà `ONDA_URL`, .deb, snap `onda-player` | `installer/windows/`, `forge.config.cjs`, `snap/` |
 | Controllo remoto (VNC) dalla console di Onda: TightVNC su Windows, x11vnc su Linux, solo su 127.0.0.1, collegamento in uscita verso Onda | `src/main/onda/remote.ts`, `forge.config.cjs`, `.github/workflows/onda-build.yml`, `snap/` |
 | Scanner di codici a barre USB e scheda prodotto dal catalogo in cache (incrementale, impostazioni dello scanner da Onda) | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
+| Schermo touch: pagine web da navigare dallo schermo, conto alla rovescia e ritorno ai contenuti | `src/main/onda/touch.ts`, `src/main/onda/onda-touch.js` (copia di Onda), `test/onda/touch-harness.cjs`, `scripts/test-touch.sh` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda
@@ -314,3 +315,24 @@ Dalla **4.0.13-onda.24** (con Onda 0.50.0):
 - **Avviso sui prezzi:** se il player resta senza messaggi da Onda più delle ore impostate (di serie 24), la scheda
   scrive "Prezzi aggiornati al … : potrebbero essere cambiati".
 
+
+## Schermo touch (dalla 4.0.13-onda.25)
+
+Si attiva in Onda › Schermi › scheda dello schermo › **Schermo touch** (pagine, domini ammessi, secondi senza
+tocchi, conto alla rovescia, invito); il player la riceve con il contatto periodico (`touch` in `onda.json`).
+
+- **In attesa:** una vista trasparente sopra il player mostra l'invito e prende il primo tocco (anche sopra i widget
+  del motore, che altrimenti se lo terrebbero).
+- **Navigazione:** la prima pagina si apre in una vista a parte con la barra in basso (pagine, Indietro, Torna ai
+  contenuti). Sessione separata solo in memoria (`onda-touch`): cookie, cache e dati si cancellano a ogni fine.
+  Niente finestre nuove (un link "nuova finestra" ammesso si apre nella stessa vista), download, permessi
+  (fotocamera, posizione, notifiche) né pagine fuori dai domini ammessi (`will-navigate`, `will-redirect`).
+  Il loop del motore continua sotto, senza audio. Lo scanner funziona anche mentre si naviga.
+- **Inattività:** dopo i secondi impostati compare il conto alla rovescia sopra la pagina; un tocco lo annulla,
+  altrimenti la pagina si chiude e tornano contenuti, audio e invito. Una reazione a un evento (scanner, webhook)
+  chiude subito la navigazione; fuori orario non si apre.
+- **Uso:** quante navigazioni e quanto sono durate vanno a Onda nel contatto successivo (scheda dello schermo).
+- **Decisioni** in `onda-touch.js`, copia **identica** di `backend/app/static/js/onda-touch.js` di Onda (lo stesso
+  codice del client web): quando cambia in Onda va ricopiato qui.
+- **Prova:** `sh scripts/test-touch.sh` (Electron vero, siti https finti); in CI `.github/workflows/onda-test.yml`.
+  Electron 43 vuole un processore con AVX: sulla VM di collaudo non parte.

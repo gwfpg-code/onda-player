@@ -25,6 +25,7 @@ import { hostname } from 'os';
 import { join } from 'path';
 import { dataDir, orderedDisplays } from './onda';
 import { isOn, normalize } from './hours';
+import { applyTouchConfig, touchReport, touchSent } from './touch';
 import { handleOffer, hasUpdater, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
@@ -36,7 +37,7 @@ const OPTS_DEFAULT: PlayerOpts = { autostart: true, window: 'fullscreen', on_top
 
 type OndaSettings = {
   onda_url?: string; display?: string | number; splash?: 'onda' | 'client' | 'black'; pin_hash?: string;
-  tenant?: string; hours?: any; player_opts?: PlayerOpts;
+  tenant?: string; hours?: any; player_opts?: PlayerOpts; touch?: any;
 };
 
 let hardwareKey = '';
@@ -202,6 +203,7 @@ export async function hello(): Promise<any> {
   const displays = orderedDisplays().map((d, i) => ({
     index: i + 1, label: `${(d as any).label || d.id}`, width: d.size.width, height: d.size.height,
   }));
+  const sentTouch = touchReport();             // navigazioni dello schermo touch dall'ultimo contatto riuscito
   try {
     const res = await fetch(`${base}/api/player/hello`, {
       method: 'POST',
@@ -213,6 +215,7 @@ export async function hello(): Promise<any> {
           ...(remoteAvailable() ? ['remote'] : [])], monitor: lastPower,
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
+        touch: sentTouch,
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -222,6 +225,7 @@ export async function hello(): Promise<any> {
       return lastStatus;
     }
     lastStatus = { ...body, url: base };
+    touchSent(sentTouch);
     if (body.remote) {
       handleRemote(body.remote);           // controllo remoto chiesto dalla console (senza collegamento eventi)
     }
@@ -229,8 +233,9 @@ export async function hello(): Promise<any> {
       const before = readSettings();
       const c = body.config;
       writeSettings({ display: c.display || '', splash: c.splash || 'onda', pin_hash: c.pin_hash || '', tenant: c.tenant || '',
-        hours: normalize(c.hours) });
+        hours: normalize(c.hours), touch: c.touch ?? null });
       void applyHours();
+      applyTouchConfig();
       const theirs = c.player_opts;
       if (theirs?.updated_at && (!playerOpts().updated_at || Date.parse(theirs.updated_at) > Date.parse(playerOpts().updated_at!))) {
         storeOpts({ ...OPTS_DEFAULT, ...theirs });
