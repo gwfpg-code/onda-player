@@ -17,7 +17,7 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Eventi e reazioni: collegamento con Onda (WebSocket), esecutore delle reazioni, webhook locale | `src/main/onda/events.ts`, `src/main/onda/onda-reactions.js`, `src/main/onda/localwebhook.ts` |
 | Installer: MSI "Onda Player" con UpgradeCode proprio e proprietà `ONDA_URL`, .deb, snap `onda-player` | `installer/windows/`, `forge.config.cjs`, `snap/` |
 | Controllo remoto (VNC) dalla console di Onda: TightVNC su Windows, x11vnc su Linux, solo su 127.0.0.1, collegamento in uscita verso Onda | `src/main/onda/remote.ts`, `forge.config.cjs`, `.github/workflows/onda-build.yml`, `snap/` |
-| Scanner di codici a barre USB e scheda prodotto dal catalogo in cache | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
+| Scanner di codici a barre USB e scheda prodotto dal catalogo in cache (incrementale, impostazioni dello scanner da Onda) | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda
@@ -302,4 +302,15 @@ tastiera** collegato al PC del player apre la scheda dell'articolo letto.
   eseguito subito con le regole in memoria e riferito a Onda: `{code, product, name, found: "sì"}`; un codice non
   trovato va **solo come impronta** (`code_hash`, SHA-256 troncato), mai in chiaro (privacy: tessere, documenti).
 - Registro: righe `[ONDA] Scanner: …` e `[ONDA] Catalogo …`.
+
+Dalla **4.0.13-onda.24** (con Onda 0.50.0):
+- **Impostazioni dello scanner** da Onda › Catalogo › Scanner, nel pacchetto del catalogo (`scanner`): prefisso e
+  suffisso aggiunti dallo scanner (tolti prima della ricerca) e **"Tutti i tasti allo scanner"** (di serie sì): lo
+  schermo non riceve lettere, numeri e Invio, nemmeno il primo carattere della raffica, che prima arrivava alla pagina.
+- **Catalogo incrementale:** con un catalogo di Onda 0.50 in cache il player chiede `/api/player/catalog?since=<sua
+  versione>` e riceve solo gli articoli cambiati (`delta`, `removed` con gli id), che unisce a quelli che ha. Se Onda
+  non ricorda più quella versione manda tutto.
+- **Foto ridotte:** Onda manda le foto degli articoli già ridotte per lo schermo (lato lungo 1280 px, WebP).
+- **Avviso sui prezzi:** se il player resta senza messaggi da Onda più delle ore impostate (di serie 24), la scheda
+  scrive "Prezzi aggiornati al … : potrebbero essere cambiati".
 

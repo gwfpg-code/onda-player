@@ -21,6 +21,17 @@ let Scanner: any = null;
 let catalog: any = null;           // pacchetto onda-catalog-1
 let syncing: string | null = null;
 let current = { seq: 0, code: '', product: null as any, at: 0 };
+let contactAt = 0;                 // ultimo messaggio da Onda: la scheda avvisa se i prezzi potrebbero essere vecchi
+
+/** Messaggio arrivato da Onda (events.ts): il catalogo in cache è confermato attuale. */
+export function noteContact(t: number) {
+  contactAt = t;
+}
+
+/** Impostazioni dello scanner (Onda › Catalogo › Scanner): prefisso, suffisso, tasti tutti allo scanner. */
+export function scannerOptions(): any {
+  return catalog?.scanner || {};
+}
 
 /** onda-scanner.js è UMD, copiato identico da Onda: lo valuto dal testo, come onda-reactions.js. */
 export function scannerLib(): any {
@@ -69,6 +80,9 @@ function extOf(type: string): string {
 
 /** Pacchetto regole arrivato: se la versione del catalogo è cambiata lo riscarico (in sottofondo). */
 export function syncCatalog(ref: any) {
+  if (ref?.version && ref.version === catalog?.version) {
+    contactAt = Date.now();
+  }
   if (!ref?.version || !ref?.url || ref.version === catalog?.version || syncing === ref.version) {
     return;
   }
@@ -82,11 +96,25 @@ async function download(ref: any) {
     return;
   }
   try {
-    const res = await fetch(`${base}${ref.url}`, { headers: headers(), signal: AbortSignal.timeout(30000) });
+    // aggiornamento incrementale: con un catalogo di questa versione di Onda (articoli con "id") arrivano solo gli
+    // articoli cambiati dopo la versione che ho; se Onda non la ricorda più manda tutto
+    const inc = catalog?.products && (!catalog.products.length || catalog.products[0].id);
+    const url = `${base}${ref.url}${inc ? `?since=${encodeURIComponent(catalog.version)}` : ''}`;
+    const res = await fetch(url, { headers: headers(), signal: AbortSignal.timeout(30000) });
     if (!res.ok) {
       throw new Error(`Onda ha risposto ${res.status}`);
     }
-    const next: any = await res.json();
+    let next: any = await res.json();
+    const delta = !!(next.delta && catalog && next.base === catalog.version);
+    if (delta) {
+      const gone = new Set<string>(next.removed || []);
+      const fresh = new Set<string>((next.products || []).map((p: any) => p.id));
+      next = { ...next, products: [...catalog.products.filter((p: any) => !gone.has(p.id) && !fresh.has(p.id)),
+        ...(next.products || [])] };
+      delete next.delta;
+      delete next.removed;
+      delete next.base;
+    }
     mkdirSync(imgDir(), { recursive: true });
     // codice e stile della scheda, dalla stessa versione di Onda
     for (const [rel, name] of [['/static/js/product-card.js', 'product-card.js'], ['/static/css/product-card.css', 'product-card.css']]) {
@@ -126,11 +154,12 @@ async function download(ref: any) {
         try { unlinkSync(join(imgDir(), f)); } catch { /* in uso */ }
       }
     }
+    next.verified_at = Date.now();
     const tmp = join(catalogDir(), 'catalog.json.tmp');
     writeFileSync(tmp, JSON.stringify(next));
     renameSync(tmp, join(catalogDir(), 'catalog.json'));
     catalog = next;
-    console.log(`[ONDA] Catalogo aggiornato: ${next.products?.length || 0} articoli (versione ${next.version})` +
+    console.log(`[ONDA] Catalogo aggiornato${delta ? ' (solo le modifiche)' : ''}: ${next.products?.length || 0} articoli (versione ${next.version})` +
       (failed ? `, ${failed} foto non scaricate` : ''));
   } catch (e: any) {
     console.warn(`[ONDA] Catalogo non scaricato (riprovo al prossimo pacchetto regole): ${e?.message || e}`);
@@ -184,7 +213,8 @@ export function productPage(): string {
   function draw() {
     if (!data || !window.OndaProductCard) { return; }
     var p = data.product, img = p && p.image && p.image.file ? "/onda/catalog/img/" + encodeURIComponent(p.image.file) : "";
-    window.OndaProductCard.render(el, { product: p, card: data.card || {}, imageUrl: img,
+    var notice = p && window.OndaProductCard.staleNotice ? window.OndaProductCard.staleNotice(data.verified_at, data.stale_hours) : "";
+    window.OndaProductCard.render(el, { product: p, card: data.card || {}, imageUrl: img, notice: notice,
       waiting: data.seq === 0 ? "Avvicina il prodotto allo scanner" : "" });
   }
   function poll() {
@@ -203,7 +233,8 @@ export function productPage(): string {
 /** Stato per la pagina: ultimo articolo letto, impostazioni della scheda (app), tema del cliente. */
 export function productState(appId: string) {
   return { seq: current.seq, code: current.code, product: current.product, at: current.at,
-    card: (catalog?.cards || {})[appId] || {}, theme: catalog?.theme?.css || '' };
+    card: (catalog?.cards || {})[appId] || {}, theme: catalog?.theme?.css || '',
+    verified_at: Math.max(contactAt, catalog?.verified_at || 0), stale_hours: catalog?.scanner?.stale_hours || 0 };
 }
 
 /** File della scheda e foto in cache (nomi controllati: niente percorsi). */

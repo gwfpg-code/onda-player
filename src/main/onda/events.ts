@@ -34,7 +34,7 @@ import { dataDir } from './onda';
 import { deviceIdentity, hello, managedByOnda, ondaUrl } from './provision';
 import { notePlay } from './playback';
 import { handleRemote } from './remote';
-import { noteRemoteScan, syncCatalog } from './catalog';
+import { noteContact, noteRemoteScan, syncCatalog } from './catalog';
 
 type Trigger = (code: string) => Promise<void>;
 type Item = { media: string; kind: string; name: string; duration: number; trigger?: string };
@@ -426,6 +426,7 @@ function connect() {
   sock.onmessage = (m: any) => {
     const recvAt = Date.now();
     lastMessageAt = recvAt;
+    noteContact(recvAt);
     let msg: any;
     try {
       msg = JSON.parse(typeof m.data === 'string' ? m.data : Buffer.from(m.data).toString('utf-8'));

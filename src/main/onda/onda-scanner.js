@@ -8,6 +8,10 @@
  * Scanner USB in modalità tastiera: "scrive" il codice molto più veloce di una persona (pochi millisecondi tra un
  * tasto e l'altro) e chiude con Invio. ScanDetector riconosce la raffica: dal secondo tasto veloce in poi i tasti
  * vanno trattenuti (non arrivano allo schermo); il primo passa, ma durante la riproduzione nessuno lo usa.
+ * Con exclusive (impostazione del catalogo, di serie sì) lo schermo non riceve nessun tasto stampabile né Invio: il
+ * primo carattere non arriva più alla pagina mostrata (prima a volte finiva in un campo di un'app).
+ * prefix/suffix: caratteri che alcuni scanner aggiungono al codice (es. "]E0" o un carattere fisso), tolti prima
+ * della ricerca.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) { module.exports = factory(); } else { root.OndaScanner = factory(); }
@@ -29,6 +33,14 @@
       else if (s.length === 14 && s.charAt(0) === "0") { s = s.slice(1); }
     }
     return s.slice(0, MAX_LENGTH);
+  }
+
+  /** Toglie prefisso e suffisso aggiunti dallo scanner (solo se ci sono davvero, ai lati del codice). */
+  function stripAffixes(raw, prefix, suffix) {
+    var s = String(raw == null ? "" : raw);
+    if (prefix && s.length > prefix.length && s.slice(0, prefix.length) === prefix) { s = s.slice(prefix.length); }
+    if (suffix && s.length > suffix.length && s.slice(-suffix.length) === suffix) { s = s.slice(0, -suffix.length); }
+    return s;
   }
 
   /** L'articolo è valido oggi? (date "AAAA-MM-GG", estremi compresi) */
@@ -65,6 +77,9 @@
     this.maxGap = opts.maxGap || MAX_GAP_MS;
     this.endGap = opts.endGap || END_GAP_MS;
     this.minLength = opts.minLength || MIN_LENGTH;
+    this.prefix = String(opts.prefix || "");
+    this.suffix = String(opts.suffix || "");
+    this.exclusive = !!opts.exclusive;
     this.buf = "";
     this.last = -Infinity;
     this.fast = 0;               // tasti arrivati di fila entro maxGap
@@ -75,12 +90,14 @@
     if (key === "Enter" || key === "Tab") {
       var code = this.buf, burst = this.fast >= this.minLength - 1 && gap <= this.endGap;
       this.reset();
-      if (burst && code.length >= this.minLength) { return { swallow: true, code: normalize(code) || null }; }
-      return { swallow: false, code: null };
+      if (burst && code.length >= this.minLength) {
+        return { swallow: true, code: normalize(stripAffixes(code, this.prefix, this.suffix)) || null };
+      }
+      return { swallow: this.exclusive, code: null };
     }
     if (typeof key !== "string" || key.length !== 1) {
       this.reset();
-      return { swallow: false, code: null };
+      return { swallow: false, code: null };     // frecce, Esc, tasti funzione: passano sempre
     }
     if (this.buf && gap <= this.maxGap && this.buf.length < MAX_LENGTH) {
       this.buf += key;
@@ -91,12 +108,13 @@
     this.buf = key;              // primo tasto (o dopo una pausa): passa, non si sa ancora se è lo scanner
     this.fast = 0;
     this.last = t;
-    return { swallow: false, code: null };
+    return { swallow: this.exclusive, code: null };
   };
 
   /** Impronta di un codice non trovato (privacy: nel registro mai il codice in chiaro). Come catalog.code_hash. */
   function hashLabel(hexDigest) { return String(hexDigest || "").slice(0, 16); }
 
   return { normalize: normalize, lookup: lookup, validOn: validOn, ScanDetector: ScanDetector, hashLabel: hashLabel,
+           stripAffixes: stripAffixes,
            MAX_GAP_MS: MAX_GAP_MS, MIN_LENGTH: MIN_LENGTH };
 }));
