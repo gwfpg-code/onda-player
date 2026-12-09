@@ -38,7 +38,8 @@ app.whenReady().then(async () => {
     T.attachTouch(win, (e, input) => keys.push(input.key));
     const views = () => win.contentView.children;
     const chrome = views()[0];
-    const js = (v, code) => v.webContents.executeJavaScript(code);
+    // con userGesture: come un tocco vero (senza, Chromium salta nella cronologia le pagine lasciate da uno script)
+    const js = (v, code) => v.webContents.executeJavaScript(code, true);
     await until(() => !chrome.webContents.isLoading() && js(chrome, "!!window.render"), 10000, "chrome");
     await sleep(300);
     // invito visibile, chrome a tutto schermo
