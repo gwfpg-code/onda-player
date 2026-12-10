@@ -336,3 +336,9 @@ tocchi, conto alla rovescia, invito); il player la riceve con il contatto period
   codice del client web): quando cambia in Onda va ricopiato qui.
 - **Prova:** `sh scripts/test-touch.sh` (Electron vero, siti https finti); in CI `.github/workflows/onda-test.yml`.
   Electron 43 vuole un processore con AVX: sulla VM di collaudo non parte.
+- **Zone tocco (dalla 4.0.13-onda.26, con Onda 0.53.0):** fino a 6 rettangoli dello schermo con un nome (scheda
+  dello schermo › Schermo touch › Zone tocco). In attesa, un tocco in una zona non apre la navigazione: diventa
+  l'evento `touch.zone` (`data.zone` = nome) della fonte di Onda che accetta quel tipo (Eventi › Fonti › Schermo
+  touch), eseguito qui come quelli dello scanner e riferito a Onda (`local_event`, `ip` = `touch`). Un doppio tocco
+  sulla stessa zona entro 0,8 secondi vale uno. Con le sole zone (nessuna pagina) la vista trasparente prende i
+  tocchi ma fuori dalle zone non succede niente. "Mostra i bordi delle zone" li disegna per le prove.

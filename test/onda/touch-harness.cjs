@@ -138,6 +138,46 @@ app.whenReady().then(async () => {
     T.applyTouchConfig();
     check(T.touchState().mode === "off", "spenta ma attiva");
     step("eventi e orari");
+
+    // zone tocco (onda.26): un tocco in una zona è l'evento touch.zone, non apre la navigazione; altrove si apre
+    stubs.settings.touch = { pages: [{ label: "Bottega", url: "https://bottega.example/" }], idle_s: 15, countdown_s: 4,
+      invite: "", show_zones: true, zones: [{ name: "Promo", left: 0, top: 0, width: 0.3, height: 0.4 },
+                                            { name: "Prenota", left: 0.7, top: 0.6, width: 0.3, height: 0.4 }] };
+    T.applyTouchConfig();
+    await sleep(300);
+    check(chrome.getVisible() && T.touchState().mode === "idle", "zone: schermo touch non in attesa");
+    check(await js(chrome, "document.querySelectorAll('#zones .tz').length") === 2, "bordi delle zone");
+    await click(chrome, 100, 100);
+    await until(() => stubs.sent.length === 1, 3000, "evento della zona");
+    check(stubs.sent[0].source === "SRC-TOUCH" && stubs.sent[0].ip === "touch", "fonte: " + JSON.stringify(stubs.sent[0]));
+    check(stubs.sent[0].event.type === "touch.zone" && stubs.sent[0].event.data.zone === "Promo", "evento: " + JSON.stringify(stubs.sent[0]));
+    check(!T.touchState().active, "la zona ha aperto la navigazione");
+    await click(chrome, 120, 110);                             // doppio tocco: un evento solo
+    await sleep(300);
+    check(stubs.sent.length === 1, "doppio tocco contato due volte");
+    await click(chrome, 900, 600);
+    await until(() => stubs.sent.length === 2 && stubs.sent[1].event.data.zone === "Prenota", 3000, "seconda zona");
+    await click(chrome, 500, 300);                             // fuori dalle zone: navigazione
+    await until(() => T.touchState().active, 5000, "apertura fuori dalle zone");
+    check(await js(chrome, "document.getElementById('zones').hidden"), "bordi visibili durante la navigazione");
+    T.closeTouch();
+    // senza fonte per touch.zone: niente evento, solo un avviso
+    const keep = stubs.pkg.sources;
+    stubs.pkg.sources = [{ id: "SRC-SCANNER", types: ["barcode.scanned"] }];
+    await sleep(900);
+    await click(chrome, 100, 100);
+    await until(() => T.touchState().zoneTaps.some((z) => z.result === "no_source"), 3000, "senza fonte");
+    check(stubs.sent.length === 2, "evento senza fonte");
+    stubs.pkg.sources = keep;
+    // solo zone, nessuna pagina: fuori dalle zone non si apre niente
+    stubs.settings.touch = { ...stubs.settings.touch, pages: [] };
+    T.applyTouchConfig();
+    await sleep(300);
+    check(T.touchState().mode === "idle", "solo zone: non in attesa");
+    await click(chrome, 500, 300);
+    await sleep(500);
+    check(!T.touchState().active && stubs.sent.length === 2, "solo zone: si è aperto qualcosa");
+    step("zone");
     console.log("DONE");
     app.exit(0);
   } catch (e) {

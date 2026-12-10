@@ -9,6 +9,11 @@
  * navigare, secondi senza tocchi prima dell'avviso, durata del conto alla rovescia, scritta d'invito.
  * Si naviga solo in https e solo nei domini delle pagine (con i loro sottodomini) o in quelli aggiunti.
  *
+ * Zone tocco (0.53.0): fino a 6 rettangoli dello schermo (frazioni: left, top, width, height) con un nome. Un tocco
+ * in una zona non apre la navigazione: diventa l'evento "touch.zone" con data.zone = nome, che le regole degli eventi
+ * trasformano in una reazione (stesso percorso dello scanner). Le pagine diventano facoltative se ci sono zone.
+ * zoneAt(cfg, x, y) con x e y in frazioni dello schermo; la prima zona dell'elenco che contiene il punto vince.
+ *
  * Session: chi la usa segnala ogni tocco o pagina nuova con activity() e chiama tick() ogni secondo:
  *   browsing → (idle_s senza tocchi) → countdown (countdown_s, "I contenuti riprendono tra N s") → end.
  * Un tocco durante il conto alla rovescia lo annulla e si continua a navigare.
@@ -19,7 +24,7 @@
   "use strict";
 
   var DEFAULTS = { idle_s: 60, countdown_s: 10, invite: "Tocca lo schermo per esplorare" };
-  var MAX_PAGES = 4, MAX_DOMAINS = 20;
+  var MAX_PAGES = 4, MAX_DOMAINS = 20, MAX_ZONES = 6;
 
   function host(url) {
     var m = /^https:\/\/([^/?#:@]+)(?::\d+)?(?:[/?#]|$)/i.exec(String(url || "").trim());
@@ -39,7 +44,43 @@
     return Math.max(min, Math.min(max, n));
   }
 
-  /** Configurazione pulita, o null se la modalità touch è spenta o non ha pagine valide. */
+  function frac(v) {
+    var n = Number(v);
+    return isFinite(n) ? Math.max(0, Math.min(1, n)) : NaN;
+  }
+
+  /** Nome di una zona: testo semplice breve (diventa il dato "zone" dell'evento). */
+  function zoneName(v) {
+    var s = String(v == null ? "" : v).replace(/[^A-Za-z0-9À-ÿ _-]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+    return s || null;
+  }
+
+  function zones(list) {
+    var out = [], seen = {};
+    (list || []).forEach(function (z) {
+      if (out.length >= MAX_ZONES || !z) { return; }
+      var name = zoneName(z.name), l = frac(z.left), t = frac(z.top), w = frac(z.width), h = frac(z.height);
+      if (!name || seen[name.toLowerCase()] || isNaN(l + t + w + h)) { return; }
+      w = Math.min(w, 1 - l);
+      h = Math.min(h, 1 - t);
+      if (w < 0.02 || h < 0.02) { return; }
+      seen[name.toLowerCase()] = true;
+      out.push({ name: name, left: l, top: t, width: w, height: h });
+    });
+    return out;
+  }
+
+  /** Zona toccata (x, y in frazioni dello schermo) o null. */
+  function zoneAt(cfg, x, y) {
+    var zs = (cfg && cfg.zones) || [];
+    for (var i = 0; i < zs.length; i++) {
+      var z = zs[i];
+      if (x >= z.left && x <= z.left + z.width && y >= z.top && y <= z.top + z.height) { return z; }
+    }
+    return null;
+  }
+
+  /** Configurazione pulita, o null se la modalità touch è spenta o non ha né pagine né zone valide. */
   function normalize(cfg) {
     if (!cfg || cfg.enabled === false) { return null; }
     var pages = [];
@@ -48,12 +89,13 @@
         pages.push({ label: String(p.label || host(p.url)).slice(0, 40), url: String(p.url).trim().slice(0, 500) });
       }
     });
-    if (!pages.length) { return null; }
+    var zs = zones(cfg.zones);
+    if (!pages.length && !zs.length) { return null; }
     var domains = [];
     pages.map(function (p) { return cleanDomain(host(p.url)); }).concat((cfg.domains || []).map(cleanDomain))
       .forEach(function (d) { if (d && domains.indexOf(d) < 0 && domains.length < MAX_DOMAINS + MAX_PAGES) { domains.push(d); } });
     return {
-      pages: pages, domains: domains,
+      pages: pages, domains: domains, zones: zs, show_zones: !!cfg.show_zones,
       idle_s: int(cfg.idle_s, DEFAULTS.idle_s, 15, 1800),
       countdown_s: int(cfg.countdown_s, DEFAULTS.countdown_s, 3, 60),
       invite: cfg.invite == null ? DEFAULTS.invite : String(cfg.invite).slice(0, 80)
@@ -99,5 +141,6 @@
   }
 
   return { normalize: normalize, allowed: allowed, host: host, cleanDomain: cleanDomain, Session: Session,
-           countdownText: countdownText, DEFAULTS: DEFAULTS, MAX_PAGES: MAX_PAGES };
+           countdownText: countdownText, zoneAt: zoneAt, zoneName: zoneName, DEFAULTS: DEFAULTS, MAX_PAGES: MAX_PAGES,
+           MAX_ZONES: MAX_ZONES };
 }));

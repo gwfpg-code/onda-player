@@ -13,10 +13,15 @@
  *   basso (pagine, Indietro, Torna ai contenuti); col conto alla rovescia torna a tutto schermo sopra la pagina.
  * - "browse": la pagina, in una sessione separata in memoria (cookie, cache e dati cancellati a ogni fine), senza
  *   finestre nuove, download, permessi (fotocamera, posizione, notifiche) e navigazione fuori dai domini ammessi.
+ * Zone tocco (onda.26): in attesa un tocco in una zona dello schermo non apre la navigazione ma diventa l'evento
+ * "touch.zone" (data.zone = nome) della fonte di Onda che lo accetta, eseguito qui come quelli dello scanner. Con le
+ * sole zone (nessuna pagina) la vista "chrome" prende comunque i tocchi; i bordi si vedono solo se richiesto.
  * Mentre si naviga il loop del motore continua sotto senza audio; un evento (scanner, reazione) chiude la
  * navigazione. Fuori orario non si apre. Quante navigazioni e quanto sono durate va a Onda nel contatto.
  */
+import { randomBytes } from 'crypto';
 import { BrowserWindow, WebContentsView, session } from 'electron';
+import { currentPackage, executeLocal } from './events';
 import touchSource from './onda-touch.js?raw';
 import { isOn, normalize as normalizeHours } from './hours';
 import { readSettings } from './provision';
@@ -59,20 +64,30 @@ button.on{background:#C8A15A;color:#17161B}button:disabled{opacity:.35}#close{ba
 #cd{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}
 #cd .box{display:flex;flex-direction:column;gap:18px;align-items:center;background:#17161B;color:#fff;padding:28px 36px;border-radius:16px;font-size:28px;text-align:center}
 #stay{background:#C8A15A;color:#17161B;font-weight:700;min-height:56px}[hidden]{display:none!important}
+#zones{position:fixed;inset:0;pointer-events:none}.tz{position:absolute;box-sizing:border-box;border:3px dashed rgba(200,161,90,.9);
+ background:rgba(200,161,90,.12);color:#fff;font:600 2.2vmin system-ui,sans-serif;padding:.6vmin 1vmin;text-shadow:0 1px 3px #000}
+.rip{position:fixed;width:12vmin;height:12vmin;margin:-6vmin 0 0 -6vmin;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.35);
+ animation:r .6s ease-out forwards}@keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
 </style></head><body>
-<div id="invite" hidden></div>
+<div id="zones" hidden></div><div id="invite" hidden></div>
 <div id="bar" hidden><div id="pages"></div><button id="back" disabled>‹ Indietro</button><button id="close">Torna ai contenuti</button></div>
 <div id="cd" hidden><div class="box"><b id="cdt"></b><button id="stay">Continua a navigare</button></div></div>
 <script>
-var mode='off';function say(m){console.log('ONDA-TOUCH:'+m)}
-window.render=function(st){mode=st.mode;var $=function(i){return document.getElementById(i)};
+var mode='off',zones=[],pages=0;function say(m){console.log('ONDA-TOUCH:'+m)}
+window.render=function(st){mode=st.mode;zones=st.zones||[];pages=st.pages.length;var $=function(i){return document.getElementById(i)};
+ var zk=JSON.stringify(st.show_zones&&st.mode==='idle'?zones:[]),zb=$('zones');zb.hidden=zk==='[]';
+ if(zb.dataset.k!==zk){zb.dataset.k=zk;zb.innerHTML='';JSON.parse(zk).forEach(function(z){var d=document.createElement('div');d.className='tz';
+  d.style.left=z.left*100+'%';d.style.top=z.top*100+'%';d.style.width=z.width*100+'%';d.style.height=z.height*100+'%';d.textContent=z.name;zb.appendChild(d)})}
  $('invite').hidden=!(st.mode==='idle'&&st.invite);$('invite').textContent=st.invite||'';
  $('bar').hidden=st.mode!=='browsing';$('cd').hidden=st.mode!=='countdown';$('cdt').textContent=st.text||'';
  $('back').disabled=!st.canBack;var p=$('pages');
  if(p.dataset.k!==JSON.stringify(st.pages)){p.dataset.k=JSON.stringify(st.pages);p.innerHTML='';
   (st.pages.length>1?st.pages:[]).forEach(function(l,i){var b=document.createElement('button');b.textContent=l;b.onclick=function(){say('page:'+i)};p.appendChild(b)})}
  [].forEach.call(p.children,function(b,i){b.classList.toggle('on',i===st.page)})};
-document.addEventListener('pointerdown',function(e){if(mode==='idle'){say('open')}else{say('activity')}},true);
+function zoneAt(x,y){for(var i=0;i<zones.length;i++){var z=zones[i];if(x>=z.left&&x<=z.left+z.width&&y>=z.top&&y<=z.top+z.height){return i}}return -1}
+function ripple(x,y){var r=document.createElement('div');r.className='rip';r.style.left=x+'px';r.style.top=y+'px';document.body.appendChild(r);setTimeout(function(){r.remove()},700)}
+document.addEventListener('pointerdown',function(e){if(mode!=='idle'){say('activity');return}
+ var i=zoneAt(e.clientX/innerWidth,e.clientY/innerHeight);if(i>=0){ripple(e.clientX,e.clientY);say('zone:'+i)}else if(pages){say('open')}},true);
 document.getElementById('back').onclick=function(){say('back')};document.getElementById('close').onclick=function(){say('close')};
 document.getElementById('stay').onclick=function(){say('activity')};
 </script></body></html>`;
@@ -99,6 +114,7 @@ function render(text = '') {
     browse.setBounds({ x: 0, y: 0, width, height: Math.max(0, height - BAR_H) });
   }
   const st = { mode, invite: conf?.invite || '', text, page, pages: (conf?.pages || []).map((p: any) => p.label),
+    zones: conf?.zones || [], show_zones: !!conf?.show_zones,
     canBack: !!browse && browse.webContents.navigationHistory.canGoBack() };
   void chrome.webContents.executeJavaScript(`window.render && window.render(${JSON.stringify(st)})`).catch(() => undefined);
 }
@@ -115,7 +131,8 @@ export function applyTouchConfig() {
   if (!conf && sess) {
     closeTouch();
   }
-  console.log(`[ONDA] Schermo touch ${conf ? `attivo: ${conf.pages.map((p: any) => p.url).join(', ')}` : 'spento'}`);
+  console.log(`[ONDA] Schermo touch ${conf ? `attivo: ${conf.pages.map((p: any) => p.url).join(', ') || 'nessuna pagina'}`
+    + `${conf.zones.length ? `, zone ${conf.zones.map((z: any) => z.name).join(', ')}` : ''}` : 'spento'}`);
   update();
 }
 
@@ -163,7 +180,7 @@ function guardSession() {
 }
 
 function openTouch() {
-  if (!win || !conf || sess || !hoursOn()) {
+  if (!win || !conf || !conf.pages.length || sess || !hoursOn()) {
     return;
   }
   sess = new (touchLib().Session)(conf, Date.now());
@@ -267,8 +284,35 @@ export function touchSent(r: any) {
   }
 }
 
+let lastZone = { name: '', at: 0 };
+const zoneTaps: any[] = [];          // per le prove automatiche
+
+/** Tocco in una zona: evento touch.zone della fonte che lo accetta, eseguito qui (come lo scanner). */
+export function zoneTap(i: number) {
+  const z = conf?.zones?.[i];
+  if (!z || sess || !hoursOn()) {
+    return;
+  }
+  const now = Date.now();
+  if (lastZone.name === z.name && now - lastZone.at < 800) {
+    return;                            // doppio tocco: uno solo
+  }
+  lastZone = { name: z.name, at: now };
+  const src = (currentPackage()?.sources || []).find((s: any) => !s.types?.length || s.types.includes('touch.zone'));
+  if (!src) {
+    console.warn(`[ONDA] Schermo touch: zona ${z.name}, nessuna fonte per touch.zone su questo schermo `
+      + '(Onda › Eventi › Fonti › Schermo touch)');
+    zoneTaps.push({ zone: z.name, result: 'no_source' });
+    return;
+  }
+  const d = executeLocal(src.id, 'touch', { id: `touch-${now}-${randomBytes(3).toString('hex')}`, type: 'touch.zone',
+    data: { zone: z.name } });
+  zoneTaps.push({ zone: z.name, result: d.result });
+  console.log(`[ONDA] Schermo touch: zona ${z.name} → ${d.result}${d.detail ? ` (${d.detail})` : ''}`);
+}
+
 export function touchState() {
-  return { mode, active: !!sess, page };
+  return { mode, active: !!sess, page, zoneTaps };
 }
 
 export function attachTouch(w: BrowserWindow, forwardKeys?: (event: Electron.Event, input: Electron.Input) => void) {
@@ -295,6 +339,8 @@ export function attachTouch(w: BrowserWindow, forwardKeys?: (event: Electron.Eve
       if (browse?.webContents.navigationHistory.canGoBack()) {
         browse.webContents.navigationHistory.goBack();
       }
+    } else if (cmd.startsWith('zone:')) {
+      zoneTap(Number(cmd.slice(5)));
     } else if (cmd.startsWith('page:')) {
       activity();
       load(Number(cmd.slice(5)));
