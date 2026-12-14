@@ -65,7 +65,7 @@ in-target chown -R onda:onda /home/onda
 # niente sudo né password: il mini PC si amministra da Onda (e, se serve, si reinstalla)
 in-target gpasswd -d onda sudo || true
 in-target passwd -l onda
-in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get purge -y -q sudo' || true
+in-target sh -c 'SUDO_FORCE_REMOVE=yes DEBIAN_FRONTEND=noninteractive apt-get purge -y -q sudo' || true
 # mai in sospensione
 in-target systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 
