@@ -44,11 +44,6 @@ cp $S/onda-player.deb $T/tmp/onda-player.deb
 in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends /tmp/onda-player.deb" || exit 1
 rm -f $T/tmp/onda-player.deb
 fi
-# pacchetti utili ma non indispensabili: firmware e decodifica video (se uno manca non fermo l'installazione)
-for p in unclutter-xfixes firmware-misc-nonfree firmware-intel-graphics firmware-amd-graphics firmware-realtek \
-         firmware-iwlwifi intel-media-va-driver-non-free mesa-va-drivers; do
-  in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends $p" || echo "Saltato: $p"
-done
 
 # aggiornatore del player (come lo scrive il pacchetto .deb scaricato da Onda)
 cat > $T/etc/systemd/system/onda-player-update.service <<'UNIT'
