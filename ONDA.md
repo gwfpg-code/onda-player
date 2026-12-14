@@ -199,6 +199,18 @@ Onda pubblica uno schermo nero, che resta come rete di sicurezza.
 **Da provare su ogni modello di monitor:** alcuni vanno in standby e si riaccendono quando torna il segnale, molti
 televisori invece mostrano "nessun segnale" e poi si spengono del tutto, senza riaccendersi da soli.
 
+## Comandi dal pannello: Spegni e Identifica (dalla 4.0.13-onda.27, con Onda 0.60.0)
+
+- **Spegni / Accendi:** dal pannello (scheda dello schermo o più schermi insieme) uno schermo si spegne a mano. Arriva
+  negli orari (`config.hours.forced_off = {until}`; `until` null = finché non lo si riaccende), resta in `onda.json`
+  (`forced_off`) e conta come fuori orario anche senza rete, fino a `until`. Onda manda `config` sul collegamento
+  eventi, così il player rilegge subito; senza eventi si applica al contatto successivo (al massimo un minuto). Onda
+  pubblica comunque lo schermo nero. Il player dichiara `power_override` (solo se sa spegnere il monitor).
+- **Identifica:** nome dello schermo e sede su ogni monitor (con più monitor anche il numero), per 5-120 secondi
+  (di serie 30): messaggio `identify` sul collegamento eventi oppure nella risposta all'hello (`commands`), per i
+  clienti senza Eventi. Il player dichiara `identify`. La pagina è in `src/main/onda/identify.ts`.
+- Prova: `sh scripts/test-hours.sh` (node, senza Electron; anche in GitHub Actions).
+
 ## Server locale (porta 9696)
 
 Il player serve layout, contenuti e pacchetti HTML al proprio renderer su `http://localhost:9696`. Nel player Xibo

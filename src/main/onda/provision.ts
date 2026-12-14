@@ -24,7 +24,8 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from '
 import { hostname } from 'os';
 import { join } from 'path';
 import { dataDir, orderedDisplays } from './onda';
-import { isOn, normalize } from './hours';
+import { forcedOff, isOn, normalize } from './hours';
+import { identifyHtml, identifySeconds } from './identify';
 import { applyTouchConfig, touchReport, touchSent } from './touch';
 import { handleOffer, hasUpdater, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
@@ -38,6 +39,7 @@ const OPTS_DEFAULT: PlayerOpts = { autostart: true, window: 'fullscreen', on_top
 type OndaSettings = {
   onda_url?: string; display?: string | number; splash?: 'onda' | 'client' | 'black'; pin_hash?: string;
   tenant?: string; hours?: any; player_opts?: PlayerOpts; touch?: any;
+  forced_off?: { until: string | null } | null;   // spento a mano dal pannello (comando «Spegni»)
 };
 
 let hardwareKey = '';
@@ -211,8 +213,8 @@ export async function hello(): Promise<any> {
       body: JSON.stringify({
         hardware_key: hardwareKey, secret: secret(), platform: process.platform,
         version: app.getVersion().includes('onda') ? app.getVersion() : `${app.getVersion()}-onda`, hostname: hostname(), displays,
-        capabilities: [...(supported() ? ['monitor_power'] : []), ...(hasUpdater() ? ['auto_update'] : []),
-          ...(remoteAvailable() ? ['remote'] : [])], monitor: lastPower,
+        capabilities: [...(supported() ? ['monitor_power', 'power_override'] : []), ...(hasUpdater() ? ['auto_update'] : []),
+          ...(remoteAvailable() ? ['remote'] : []), 'identify'], monitor: lastPower,
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch,
@@ -229,11 +231,14 @@ export async function hello(): Promise<any> {
     if (body.remote) {
       handleRemote(body.remote);           // controllo remoto chiesto dalla console (senza collegamento eventi)
     }
+    if (Array.isArray(body.commands)) {
+      body.commands.forEach((c: any) => handleCommand(c));   // comandi dal pannello (senza collegamento eventi)
+    }
     if (body.status === 'configured' && body.config) {
       const before = readSettings();
       const c = body.config;
       writeSettings({ display: c.display || '', splash: c.splash || 'onda', pin_hash: c.pin_hash || '', tenant: c.tenant || '',
-        hours: normalize(c.hours), touch: c.touch ?? null });
+        hours: normalize(c.hours), forced_off: c.hours?.forced_off ?? null, touch: c.touch ?? null });
       void applyHours();
       applyTouchConfig();
       const theirs = c.player_opts;
@@ -284,7 +289,8 @@ async function applyHours() {
   if (powerBusy || !managedByOnda()) {
     return;
   }
-  const want = isOn(normalize(readSettings().hours)) ? 'on' : 'off';
+  const st = readSettings();
+  const want = !forcedOff(st.forced_off) && isOn(normalize(st.hours)) ? 'on' : 'off';
   const now = Date.now();
   if (want === powerState && !(want === 'off' && now - lastOffAt > REASSERT_OFF_MS)) {
     return;
@@ -321,6 +327,35 @@ function startHoursControl() {
   }
   hoursTimer = setInterval(() => { void applyHours(); }, HOURS_CHECK_MS);
   void applyHours();
+}
+
+let identifyWins: BrowserWindow[] = [];
+
+/** «Identifica» dal pannello di Onda: nome dello schermo e sede su ogni monitor, per riconoscerlo sul posto. */
+function identifyScreen(msg: any) {
+  identifyWins.forEach((w) => !w.isDestroyed() && w.close());
+  const seconds = identifySeconds(msg);
+  const many = orderedDisplays().length > 1;
+  identifyWins = orderedDisplays().map((d, i) => {
+    const w = new BrowserWindow({
+      x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height, frame: false,
+      transparent: true, alwaysOnTop: true, focusable: false, skipTaskbar: true,
+      webPreferences: { sandbox: true },
+    });
+    w.setAlwaysOnTop(true, 'screen-saver');
+    const html = identifyHtml(msg, i, many);
+    w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    setTimeout(() => !w.isDestroyed() && w.close(), seconds * 1000);
+    return w;
+  });
+  console.log(`[ONDA] Identifica: nome dello schermo mostrato per ${seconds} secondi`);
+}
+
+/** Comandi dal pannello di Onda: dal collegamento eventi o nella risposta all'hello. */
+export function handleCommand(msg: any) {
+  if (msg?.type === 'identify') {
+    identifyScreen(msg);
+  }
 }
 
 /** Numero grande su ogni monitor per riconoscerli. */

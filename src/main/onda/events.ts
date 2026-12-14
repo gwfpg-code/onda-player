@@ -31,7 +31,7 @@ import { join } from 'path';
 import reactionsSource from './onda-reactions.js?raw';
 import { applyLocalWebhook } from './localwebhook';
 import { dataDir } from './onda';
-import { deviceIdentity, hello, managedByOnda, ondaUrl } from './provision';
+import { deviceIdentity, handleCommand, hello, managedByOnda, ondaUrl } from './provision';
 import { notePlay } from './playback';
 import { handleRemote } from './remote';
 import { noteContact, noteRemoteScan, syncCatalog } from './catalog';
@@ -451,6 +451,8 @@ function connect() {
       }
     } else if (msg.type === 'remote') {
       handleRemote(msg);                       // controllo remoto dalla console di Onda
+    } else if (msg.type === 'identify') {
+      handleCommand(msg);                      // «Identifica» dal pannello di Onda
     } else if (msg.type === 'config') {
       // impostazioni cambiate nel pannello di Onda: le rileggo subito invece di aspettare il controllo periodico
       console.log('[ONDA] Impostazioni cambiate in Onda: le rileggo');

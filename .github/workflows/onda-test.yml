@@ -4,7 +4,7 @@ name: 'Onda Player - prove'
 on:
   push:
     branches: ['**']
-    paths: ['src/main/onda/**', 'test/onda/**', 'scripts/test-touch.sh', '.github/workflows/onda-test.yml']
+    paths: ['src/main/onda/**', 'test/onda/**', 'scripts/test-touch.sh', 'scripts/test-hours.sh', '.github/workflows/onda-test.yml']
   workflow_dispatch:
 
 jobs:
@@ -16,6 +16,8 @@ jobs:
         with: { node-version: '22', cache: 'npm' }
       - run: npm ci
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb
+      - name: Orari, spegnimento a mano e Identifica
+        run: sh scripts/test-hours.sh
       - name: Schermo touch in Electron
         run: sh scripts/test-touch.sh
         env: { XVFB: 'xvfb-run -a' }

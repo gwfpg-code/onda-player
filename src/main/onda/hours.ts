@@ -84,3 +84,18 @@ export function isOn(hours: Hours | null, now: Date = new Date()): boolean {
   }
   return false;
 }
+
+/**
+ * Spento a mano dal pannello di Onda (comando «Spegni», Onda >= 0.60.0): {until: ISO | null}.
+ * Vale fino a `until` (null: finché non lo si riaccende dal pannello), anche senza rete.
+ */
+export function forcedOff(raw: any, now: Date = new Date()): boolean {
+  if (!raw || typeof raw !== 'object') {
+    return false;
+  }
+  if (raw.until === null || raw.until === undefined) {
+    return true;
+  }
+  const until = Date.parse(`${raw.until}`);
+  return !Number.isNaN(until) && now.getTime() < until;
+}
