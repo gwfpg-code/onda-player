@@ -24,10 +24,22 @@ if grep -q 'BEGIN PUBLIC KEY' $S/onda.conf; then
 fi
 chmod 644 $T/etc/onda-player/* 2>/dev/null
 
-# ---------------------------------------------------------------- Onda Player
+# ---------------------------------------------------------------- Onda Player, o il client web senza AVX
+# Onda Player (Electron) vuole una CPU con AVX. Senza (Celeron J3455, J4125, N5105…) il mini PC apre il client web
+# di Onda in Firefox a tutto schermo: niente spegnimento vero del monitor, VNC e riavvio da Onda.
+if grep -qw avx /proc/cpuinfo; then MODE=player; else MODE=web; fi
+printf 'MODE=%s\nURL=%s\n' "$MODE" "$url" > $T/etc/onda-kiosk.conf
+echo "Modalità: $MODE"
+if [ "$MODE" = web ]; then
+  in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends firefox-esr' || exit 1
+  for d in $T/etc/firefox/policies $T/etc/firefox-esr/policies; do install -d -m 755 $d; cp $S/kiosk/policies.json $d/; done
+  install -d -m 755 $T/usr/share/onda
+  cp $S/kiosk/no-url.html $T/usr/share/onda/no-url.html
+else
 cp $S/onda-player.deb $T/tmp/onda-player.deb
 in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/onda-player.deb' || exit 1
 rm -f $T/tmp/onda-player.deb
+fi
 # pacchetti utili ma non indispensabili: firmware e decodifica video (se uno manca non fermo l'installazione)
 for p in unclutter-xfixes firmware-misc-nonfree firmware-intel-graphics firmware-amd-graphics firmware-realtek \
          firmware-iwlwifi intel-media-va-driver-non-free mesa-va-drivers; do
@@ -50,7 +62,7 @@ PathExists=/var/lib/onda-player/update/manifest.json
 [Install]
 WantedBy=multi-user.target
 UNIT
-in-target systemctl enable onda-player-update.path
+[ "$MODE" = player ] && in-target systemctl enable onda-player-update.path
 
 # ---------------------------------------------------------------- sessione chiosco
 K=$S/kiosk

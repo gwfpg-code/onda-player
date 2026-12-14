@@ -1,0 +1,25 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableProfileImport": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "OfferToSaveLogins": false,
+    "PasswordManagerEnabled": false,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "UserMessaging": {"WhatsNew": false, "ExtensionRecommendations": false, "FeatureRecommendations": false,
+                      "UrlbarInterventions": false, "SkipOnboarding": true, "MoreFromMozilla": false},
+    "Permissions": {"Autoplay": {"Default": "allow-audio-video"}},
+    "Preferences": {
+      "browser.sessionstore.resume_from_crash": {"Value": false, "Status": "locked"},
+      "browser.tabs.warnOnClose": {"Value": false, "Status": "locked"},
+      "media.autoplay.default": {"Value": 0, "Status": "locked"},
+      "media.ffmpeg.vaapi.enabled": {"Value": true, "Status": "default"},
+      "browser.translations.automaticallyPopup": {"Value": false, "Status": "locked"}
+    }
+  }
+}

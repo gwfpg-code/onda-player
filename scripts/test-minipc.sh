@@ -1,14 +1,18 @@
 #!/bin/sh
 # Onda: prova dell'immagine per i mini PC in una macchina virtuale UEFI (QEMU con KVM, sui runner di GitHub).
 #
-#   sh scripts/test-minipc.sh <immagine.iso> <cartella dei risultati>
+#   [CPU=Nehalem] sh scripts/test-minipc.sh <immagine.iso> <cartella dei risultati>
 #
+# Con CPU=host (di serie) la VM ha AVX e il mini PC usa Onda Player; con una CPU senza AVX (Nehalem, come i
+# Celeron J3455/J4125) usa il client web di Onda in Firefox.
 # 1. scrive nell'immagine l'indirizzo di un finto Onda (10.0.2.2:8765 = questa macchina vista dalla VM) e una chiave;
 # 2. installa: menu di avvio con INVIO, installazione automatica (serve Internet), spegnimento;
 # 3. controlla il disco installato (registro di setup, configurazione del player, utente, firewall);
 # 4. avvia il mini PC virtuale e aspetta che Onda Player chiami il finto Onda (POST /api/player/hello).
 # Nella cartella dei risultati: schermate PNG, registro dell'installazione, richieste ricevute.
 set -eu
+CPU=${CPU:-host}
+if [ "$CPU" = host ]; then MODE=player; else MODE=web; fi
 ISO_SRC=${1:?immagine}
 OUT=${2:?cartella}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -46,7 +50,7 @@ type_cmd() {
   mon "sendkey ret"
 }
 vm() {
-  qemu-system-x86_64 -enable-kvm -cpu host -machine q35 -m 4096 -smp 2 \
+  qemu-system-x86_64 -enable-kvm -cpu $CPU -machine q35 -m 4096 -smp 2 \
     -drive if=pflash,format=raw,readonly=on,file=$CODE -drive if=pflash,format=raw,file="$W/vars.fd" \
     -drive file="$W/disk.qcow2",if=virtio,format=qcow2 \
     -nic user,model=virtio-net-pci -vga std -display none \
@@ -94,10 +98,18 @@ if [ "$STUCK" = 1 ]; then
 fi
 fail=0
 check() { if sudo sh -c "$2"; then echo "ok   $1"; else echo "NO   $1"; fail=1; fi; }
-check "player installato" "test -x $R/usr/lib/onda-player/onda-player"
-check "indirizzo di Onda" "grep -q '\"onda_url\": \"http://10.0.2.2:8765\"' $R/etc/onda-player/onda.json"
-check "chiave degli aggiornamenti" "cmp -s $R/etc/onda-player/update.pem $W/pub.pem"
-check "aggiornatore attivo" "test -L $R/etc/systemd/system/multi-user.target.wants/onda-player-update.path"
+check "modalità $MODE" "grep -q '^MODE=$MODE\$' $R/etc/onda-kiosk.conf"
+check "indirizzo per la sessione" "grep -q '^URL=http://10.0.2.2:8765\$' $R/etc/onda-kiosk.conf"
+if [ "$MODE" = player ]; then
+  check "player installato" "test -x $R/usr/lib/onda-player/onda-player"
+  check "indirizzo di Onda" "grep -q '\"onda_url\": \"http://10.0.2.2:8765\"' $R/etc/onda-player/onda.json"
+  check "chiave degli aggiornamenti" "cmp -s $R/etc/onda-player/update.pem $W/pub.pem"
+  check "aggiornatore attivo" "test -L $R/etc/systemd/system/multi-user.target.wants/onda-player-update.path"
+else
+  check "Firefox installato" "test -x $R/usr/bin/firefox-esr"
+  check "regole di Firefox" "test -f $R/etc/firefox/policies/policies.json"
+  check "niente player" "! test -e $R/usr/lib/onda-player/onda-player"
+fi
 check "accesso automatico" "grep -q 'autologin onda' $R/etc/systemd/system/getty@tty1.service.d/autologin.conf"
 check "sessione chiosco" "test -f $R/home/onda/.xinitrc && test -f $R/home/onda/.bash_profile"
 check "password bloccata" "grep -q '^onda:!' $R/etc/shadow"
@@ -116,13 +128,14 @@ python3 "$HERE/scripts/fake-onda.py" 8765 "$OUT/richieste.log" &
 SPID=$!
 vm
 start=$(date +%s)
-until grep -q 'POST /api/player/hello' "$OUT/richieste.log" 2>/dev/null; do
+if [ "$MODE" = player ]; then want='POST /api/player/hello'; else want='GET /play/'; fi
+until grep -q "$want" "$OUT/richieste.log" 2>/dev/null; do
   if [ $(( $(date +%s) - start )) -gt 480 ]; then
-    shot 03-primo-avvio; echo "Il player non ha chiamato Onda in 8 minuti"; exit 1
+    shot 03-primo-avvio; echo "Il mini PC ($MODE) non ha chiamato Onda in 8 minuti"; exit 1
   fi
   sleep 5
 done
-echo "Il player ha chiamato Onda dopo $(( $(date +%s) - start )) secondi dall'accensione"
+echo "Il mini PC ($MODE) ha chiamato Onda dopo $(( $(date +%s) - start )) secondi dall'accensione"
 sleep 25
 shot 03-primo-avvio
 cat "$OUT/richieste.log"

@@ -22,6 +22,11 @@ jobs:
     if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # host: CPU con AVX → Onda Player; Nehalem: senza AVX (come i Celeron J3455) → client web in Firefox
+        cpu: [host, Nehalem]
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || '' }}
@@ -48,11 +53,12 @@ jobs:
           v=$(basename deb/*.deb .deb | sed -n 's/^onda-player_\([^_]*\)_.*/\1/p')
           echo "ISO=onda-player-${v}-minipc-amd64.iso" >> "$GITHUB_ENV"
           sh os/minipc/build-iso.sh deb/*.deb "onda-player-${v}-minipc-amd64.iso"
-      - name: Prova in una VM UEFI
+      - name: Prova in una VM UEFI (${{ matrix.cpu }})
         run: sh scripts/test-minipc.sh "$ISO" risultati
+        env: { CPU: '${{ matrix.cpu }}' }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: minipc-risultati, path: risultati }
+        with: { name: 'minipc-risultati-${{ matrix.cpu }}', path: risultati }
       - name: Allegato alla release
-        if: env.TAG != ''
+        if: env.TAG != '' && matrix.cpu == 'host'
         run: gh release upload "$TAG" "$ISO" --clobber
