@@ -1,0 +1,4 @@
+# Onda: sul primo terminale parte la sessione grafica del player; se si chiude, l'accesso automatico la riavvia
+if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ]; then
+  exec startx -- vt1 -keeptty >"$HOME/.xsession-errors" 2>&1
+fi

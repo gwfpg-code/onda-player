@@ -1,0 +1,12 @@
+#!/bin/sh
+# Onda: sessione chiosco. Niente salvaschermo né spegnimento per inattività: il monitor lo comanda il player
+# (orari e "Spegni" dal pannello, con xset dpms force off/on).
+xset s off s noblank
+xset +dpms dpms 0 0 0
+openbox &
+command -v unclutter >/dev/null && unclutter --timeout 3 &
+# il player si riavvia da solo (aggiornamenti, blocchi): ne avvio uno nuovo solo se non ce n'è nessuno
+while true; do
+  pgrep -u "$(id -u)" -x onda-player >/dev/null || /usr/bin/onda-player
+  sleep 5
+done

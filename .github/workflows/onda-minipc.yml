@@ -1,0 +1,58 @@
+name: 'Onda Player - immagine mini PC'
+
+# Immagine d'installazione per i mini PC Linux (os/minipc/): la costruisce e la prova in una VM UEFI con KVM
+# (installazione automatica, controlli del disco, primo avvio con Onda Player che chiama un finto Onda).
+# Con un tag "v*" usa il .deb appena costruito da "Onda Player - build" e, se la prova passa, allega l'ISO alla
+# release; per le modifiche a os/minipc usa il .deb dell'ultima release.
+on:
+  push:
+    branches: ['**']
+    paths: ['os/minipc/**', 'scripts/test-minipc.sh', 'scripts/fake-onda.py', '.github/workflows/onda-minipc.yml']
+  workflow_run:
+    workflows: ['Onda Player - build']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  minipc:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strumenti
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xorriso qemu-system-x86 qemu-utils ovmf socat
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Pacchetto .deb di Onda Player
+        run: |
+          mkdir -p deb
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" --pattern '*.deb' --dir deb
+          else
+            gh release download --pattern '*.deb' --dir deb
+          fi
+          ls -l deb
+      - name: Immagine
+        run: |
+          v=$(basename deb/*.deb .deb | sed -n 's/^onda-player_\([^_]*\)_.*/\1/p')
+          echo "ISO=onda-player-${v}-minipc-amd64.iso" >> "$GITHUB_ENV"
+          sh os/minipc/build-iso.sh deb/*.deb "onda-player-${v}-minipc-amd64.iso"
+      - name: Prova in una VM UEFI
+        run: sh scripts/test-minipc.sh "$ISO" risultati
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: minipc-risultati, path: risultati }
+      - name: Allegato alla release
+        if: env.TAG != ''
+        run: gh release upload "$TAG" "$ISO" --clobber

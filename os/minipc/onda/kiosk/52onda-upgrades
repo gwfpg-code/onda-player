@@ -1,0 +1,4 @@
+// Onda: aggiornamenti di sicurezza automatici; se serve un riavvio (kernel) lo fa alle 4:30
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
