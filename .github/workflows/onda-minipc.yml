@@ -3,7 +3,8 @@ name: 'Onda Player - immagine mini PC'
 # Immagine d'installazione per i mini PC Linux (os/minipc/): la costruisce e la prova in una VM UEFI con KVM
 # (installazione automatica, controlli del disco, primo avvio con Onda Player che chiama un finto Onda).
 # Con un tag "v*" usa il .deb appena costruito da "Onda Player - build" e, se la prova passa, allega l'ISO alla
-# release; per le modifiche a os/minipc usa il .deb dell'ultima release.
+# release; per le modifiche a os/minipc usa il .deb dell'ultima release. A mano (Run workflow) si può indicare
+# una release esistente a cui allegarla.
 on:
   push:
     branches: ['**']
@@ -12,6 +13,10 @@ on:
     workflows: ['Onda Player - build']
     types: [completed]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release a cui allegare l'immagine (es. v4.0.13-onda.27); vuoto: solo prova"
+        required: false
 
 permissions:
   contents: write
@@ -29,7 +34,7 @@ jobs:
         cpu: [host, Nehalem]
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || '' }}
+      TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.tag || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Strumenti

@@ -211,6 +211,41 @@ televisori invece mostrano "nessun segnale" e poi si spengono del tutto, senza r
   clienti senza Eventi. Il player dichiara `identify`. La pagina è in `src/main/onda/identify.ts`.
 - Prova: `sh scripts/test-hours.sh` (node, senza Electron; anche in GitHub Actions).
 
+## Immagine per i mini PC Linux (os/minipc)
+
+ISO d'installazione per i mini PC dedicati (decisione del 14 dicembre 2026): **Debian 13** minimale, installazione
+**automatica che cancella il disco**, immagine **scaricata da Onda** con l'indirizzo di Onda e la chiave degli
+aggiornamenti già dentro (Console › Onda Player e "Aggiungi schermo" del pannello, dalla 0.61.0).
+
+- **Costruzione:** `sh os/minipc/build-iso.sh <onda-player.deb> <uscita.iso>` (serve xorriso). Parte dall'ISO
+  netinst ufficiale di Debian (verificata con SHA256SUMS) e aggiunge `preseed.cfg`, i menu di avvio (BIOS e UEFI,
+  Secure Boot compreso perché resta il caricatore firmato di Debian) e la cartella `/onda`: pacchetto .deb, script
+  dell'installazione, file della sessione chiosco e il segnaposto `onda.conf`.
+- **Indirizzo di Onda:** `/onda/onda.conf` è un segnaposto di 16384 byte che inizia con un marcatore; Onda lo
+  sovrascrive mentre invia l'immagine (indirizzo e chiave pubblica). Formato e prova a mano: `os/minipc/iso-config.py`.
+  Senza indirizzo (immagine "senza indirizzo") il player lo chiede sullo schermo.
+- **Installazione:** menu della chiavetta senza attesa a tempo: parte solo scegliendo «Installa Onda Player». Disco:
+  il primo interno, mai la chiavetta né un disco rimovibile, NVMe prima di SATA (`onda/pick-disk.sh`). Serve il cavo
+  di rete con Internet (i pacchetti si scaricano da deb.debian.org). Poi riparte da solo.
+- **Sul mini PC:** utente `onda` con accesso automatico sul primo terminale, X11 con openbox senza scorciatoie né menu,
+  cursore nascosto dopo 3 secondi, nessun salvaschermo (il monitor lo comanda il player), cambio di terminale e
+  Ctrl+Alt+Backspace disattivati, mai in sospensione. Il player si riavvia se si chiude. Niente password, niente sudo,
+  niente SSH: si gestisce da Onda (comandi, controllo remoto con x11vnc, aggiornamenti) e, se serve, si reinstalla.
+- **Rete e sicurezza:** NetworkManager su tutte le porte di rete (DHCP); firewall nftables con ingresso chiuso tranne
+  il webhook locale del player (9697, spento di serie); aggiornamenti di sicurezza di Debian automatici con riavvio
+  alle 4:30 se servono; aggiornamenti del player dall'aggiornatore firmato (come col .deb di Onda). Nome della
+  macchina `onda-<ultime 6 cifre del MAC>`. Firmware Intel, AMD, Realtek e decodifica video VA-API.
+- **CPU senza AVX** (Celeron J3455, J4125, N5105…): Onda Player (Electron) non parte, quindi l'installazione lo
+  riconosce da sola e mette **Firefox ESR in modalità chiosco con il client web di Onda** (`<onda>/play/`, abbinamento
+  come schermo "Browser"). Una pagina d'avvio aspetta che Onda risponda (al massimo 2 minuti, poi apre comunque: il
+  client web parte anche offline). Con il client web: niente spegnimento vero del monitor, VNC, riavvio da Onda,
+  webhook locale. Modalità scritta in `/etc/onda-kiosk.conf`.
+- **Registro dell'installazione:** `/var/log/onda-setup.log` sul mini PC.
+- **Prova automatica:** workflow "Onda Player - immagine mini PC" (`scripts/test-minipc.sh`): VM UEFI con KVM,
+  installazione dal menu, controlli del disco installato, primo avvio con il player che chiama un finto Onda, su una CPU con AVX e su una senza (client web);
+  schermate nell'artefatto `minipc-risultati`. Con un tag `v*` l'ISO si allega alla release dopo la prova; a mano si può allegarla a una release esistente.
+- **Da fare:** Wi-Fi impostato dal pannello, installazione senza Internet, prova su un mini PC vero.
+
 ## Server locale (porta 9696)
 
 Il player serve layout, contenuti e pacchetti HTML al proprio renderer su `http://localhost:9696`. Nel player Xibo

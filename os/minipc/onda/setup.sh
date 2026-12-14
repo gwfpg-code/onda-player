@@ -44,7 +44,7 @@ if [ "$MODE" = web ]; then
   in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends firefox-esr </dev/null" || exit 1
   for d in $T/etc/firefox/policies $T/etc/firefox-esr/policies; do install -d -m 755 $d; cp $S/kiosk/policies.json $d/; done
   install -d -m 755 $T/usr/share/onda
-  cp $S/kiosk/no-url.html $T/usr/share/onda/no-url.html
+  cp $S/kiosk/start.html $T/usr/share/onda/start.html
 else
 cp $S/onda-player.deb $T/tmp/onda-player.deb
 in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends /tmp/onda-player.deb </dev/null" || exit 1

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Onda</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0e0e12; color: #f2f0ea; font: 26px sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; text-align: center; }
+  p { max-width: 900px; line-height: 1.4; } .small { color: #9a98a0; font-size: 20px; }
+</style></head>
+<body><div id="msg"><p>Collegamento a Onda…</p></div>
+<script>
+// Onda: pagina d'avvio del mini PC in modalità client web (CPU senza AVX). Aspetta che Onda risponda (al mattino
+// il router può accendersi dopo il mini PC), poi apre il client web; dopo 2 minuti lo apre comunque, perché il
+// client web ha i contenuti in cache e parte anche senza rete. L'indirizzo arriva dopo il # (lo mette .xinitrc).
+var target = decodeURIComponent(location.hash.slice(1));
+var msg = document.getElementById('msg');
+var start = Date.now();
+function go() { location.replace(target); }
+function attempt() {
+  fetch(target, {mode: 'no-cors', cache: 'no-store'}).then(go, function () {
+    var s = Math.round((Date.now() - start) / 1000);
+    if (s >= 120) return go();
+    msg.innerHTML = '<p>Onda non risponde ancora: riprovo.</p><p class="small">' + target.replace(/[<>&]/g, '') +
+      ' · ' + s + ' s</p>';
+    setTimeout(attempt, 3000);
+  });
+}
+if (/^https?:\/\//.test(target)) {
+  attempt();
+} else {
+  msg.innerHTML = '<p>Questo mini PC è stato installato con un\'immagine senza l\'indirizzo di Onda.</p>' +
+    '<p class="small">Scarica l\'immagine dal pannello di Onda (Aggiungi schermo) e reinstalla.</p>';
+}
+</script></body></html>
