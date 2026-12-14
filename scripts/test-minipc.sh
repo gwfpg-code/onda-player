@@ -38,17 +38,6 @@ qemu-img create -q -f qcow2 "$W/disk.qcow2" 24G
 
 mon() { printf '%s\n' "$1" | socat - "UNIX-CONNECT:$W/mon.sock" >/dev/null 2>&1 || true; }
 shot() { mon "screendump $OUT/$1.png -f png"; }
-# scrive un comando nella VM, tasto per tasto (lettere minuscole, cifre, spazio e / - . _ > |)
-type_cmd() {
-  printf '%s' "$1" | fold -w1 | while IFS= read -r c; do
-    case "$c" in
-      " "|"") k=spc ;; /) k=slash ;; -) k=minus ;; .) k=dot ;; _) k=shift-minus ;; ">") k=shift-dot ;;
-      "|") k=shift-backslash ;; *) k=$c ;;
-    esac
-    mon "sendkey $k"
-  done
-  mon "sendkey ret"
-}
 vm() {
   qemu-system-x86_64 -enable-kvm -cpu $CPU -machine q35 -m 4096 -smp 2 \
     -drive if=pflash,format=raw,readonly=on,file=$CODE -drive if=pflash,format=raw,file="$W/vars.fd" \
@@ -70,9 +59,6 @@ while kill -0 "$QPID" 2>/dev/null; do
   if [ "$el" -gt 2400 ]; then
     shot 02-bloccata; echo "Installazione non finita in 40 minuti"; STUCK=1
     mon "sendkey alt-f4"; sleep 2; shot 02-syslog
-    mon "sendkey alt-f2"; sleep 2; mon "sendkey ret"; sleep 2
-    type_cmd "tail -n 45 /target/var/log/onda-setup.log"; sleep 2; shot 02-setup-log
-    type_cmd "ps | tail -n 45"; sleep 2; shot 02-processi
     kill "$QPID"; sleep 3; break
   fi
   sleep 10
@@ -93,7 +79,6 @@ R=$W/root
 sudo cat "$R/var/log/onda-setup.log" > "$OUT/onda-setup.log" || true
 if [ "$STUCK" = 1 ]; then
   echo "--- registro di setup (fine)"; tail -n 80 "$OUT/onda-setup.log"
-  sudo sh -c "ps -ef >/dev/null; ls -la $R/var/log/installer $R/tmp" || true
   exit 1
 fi
 fail=0

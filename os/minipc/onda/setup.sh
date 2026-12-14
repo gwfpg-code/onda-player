@@ -24,6 +24,10 @@ if grep -q 'BEGIN PUBLIC KEY' $S/onda.conf; then
 fi
 chmod 644 $T/etc/onda-player/* 2>/dev/null
 
+# apt nell'installazione: tempi massimi e nuovi tentativi (uno scaricamento fermo non deve bloccare tutto), solo IPv4
+# (molte reti non hanno IPv6 funzionante)
+APT="timeout 1800 apt-get -y -q -o Acquire::http::Timeout=30 -o Acquire::Retries=5 -o Acquire::ForceIPv4=true"
+
 # ---------------------------------------------------------------- Onda Player, o il client web senza AVX
 # Onda Player (Electron) vuole una CPU con AVX. Senza (Celeron J3455, J4125, N5105…) il mini PC apre il client web
 # di Onda in Firefox a tutto schermo: niente spegnimento vero del monitor, VNC e riavvio da Onda.
@@ -31,19 +35,19 @@ if grep -qw avx /proc/cpuinfo; then MODE=player; else MODE=web; fi
 printf 'MODE=%s\nURL=%s\n' "$MODE" "$url" > $T/etc/onda-kiosk.conf
 echo "Modalità: $MODE"
 if [ "$MODE" = web ]; then
-  in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends firefox-esr' || exit 1
+  in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends firefox-esr" || exit 1
   for d in $T/etc/firefox/policies $T/etc/firefox-esr/policies; do install -d -m 755 $d; cp $S/kiosk/policies.json $d/; done
   install -d -m 755 $T/usr/share/onda
   cp $S/kiosk/no-url.html $T/usr/share/onda/no-url.html
 else
 cp $S/onda-player.deb $T/tmp/onda-player.deb
-in-target sh -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q /tmp/onda-player.deb' || exit 1
+in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends /tmp/onda-player.deb" || exit 1
 rm -f $T/tmp/onda-player.deb
 fi
 # pacchetti utili ma non indispensabili: firmware e decodifica video (se uno manca non fermo l'installazione)
 for p in unclutter-xfixes firmware-misc-nonfree firmware-intel-graphics firmware-amd-graphics firmware-realtek \
          firmware-iwlwifi intel-media-va-driver-non-free mesa-va-drivers; do
-  in-target sh -c "DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends $p" || echo "Saltato: $p"
+  in-target sh -c "DEBIAN_FRONTEND=noninteractive $APT install --no-install-recommends $p" || echo "Saltato: $p"
 done
 
 # aggiornatore del player (come lo scrive il pacchetto .deb scaricato da Onda)
@@ -77,7 +81,7 @@ in-target chown -R onda:onda /home/onda
 # niente sudo né password: il mini PC si amministra da Onda (e, se serve, si reinstalla)
 in-target gpasswd -d onda sudo || true
 in-target passwd -l onda
-in-target sh -c 'SUDO_FORCE_REMOVE=yes DEBIAN_FRONTEND=noninteractive apt-get purge -y -q sudo' || true
+in-target sh -c "SUDO_FORCE_REMOVE=yes DEBIAN_FRONTEND=noninteractive $APT purge sudo" || true
 # mai in sospensione
 in-target systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 
