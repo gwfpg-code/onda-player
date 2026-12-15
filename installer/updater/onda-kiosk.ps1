@@ -152,7 +152,7 @@ if ($Togli) {
   exit 0
 }
 
-if (-not (Test-Path -LiteralPath $Player)) { throw "Onda Player non trovato in $Player: installalo prima con l'installer di Onda." }
+if (-not (Test-Path -LiteralPath $Player)) { throw "Onda Player non trovato in ${Player}: installalo prima con l'installer di Onda." }
 if (-not (Test-Path -LiteralPath $shellVbs)) { throw "Manca $shellVbs (installazione di Onda Player incompleta)." }
 
 # 1. utente senza diritti di amministratore, password casuale, accesso automatico
@@ -165,7 +165,7 @@ $u = Get-LocalUser -Name $Utente -ErrorAction SilentlyContinue
 if ($u) {
   Set-LocalUser -Name $Utente -Password $secure -PasswordNeverExpires $true
   Enable-LocalUser -Name $Utente
-  Log "Utente $Utente: password rinnovata"
+  Log "Utente ${Utente}: password rinnovata"
 } else {
   New-LocalUser -Name $Utente -Password $secure -FullName 'Onda - schermo' -Description 'Utente dello schermo (Onda Player)' `
     -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
@@ -194,7 +194,7 @@ With-UserHive $Utente {
   Set-Values "$root\Software\Policies\Microsoft\Windows\Explorer" @{ DisableNotificationCenter = 1 }
   Set-Values "$root\Software\Microsoft\Windows\CurrentVersion\PushNotifications" @{ ToastEnabled = 0 }
 }
-Log "Al posto del desktop per $Utente: $shellCmd"
+Log "Al posto del desktop per ${Utente}: $shellCmd"
 
 # dati del player (identità e abbinamento): copiati dall'utente che ha già abbinato lo schermo
 $src = Join-Path $CopiaDa 'onda-player'
@@ -209,7 +209,7 @@ if ($CopiaDa -and (Test-Path -LiteralPath (Join-Path $src 'onda.json'))) {
       Copy-Item -Destination $dest -Recurse -Force
     & icacls.exe $dest /setowner "$env:COMPUTERNAME\$Utente" /T /C /Q | Out-Null
     & icacls.exe $dest /grant "$env:COMPUTERNAME\${Utente}:(OI)(CI)F" /T /C /Q | Out-Null
-    Log "Dati del player copiati da $src: lo schermo resta abbinato"
+    Log "Dati del player copiati da ${src}: lo schermo resta abbinato"
   } else { Log "L'utente $Utente ha già i suoi dati del player: non li sovrascrivo" }
 } else { Log "Nessun dato del player da copiare: al primo avvio lo schermo mostra il codice da abbinare" }
 
