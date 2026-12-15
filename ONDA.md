@@ -246,6 +246,40 @@ aggiornamenti già dentro (Onda Admin › Onda Player e "Aggiungi schermo" di On
   schermate nell'artefatto `minipc-risultati`. Con un tag `v*` l'ISO si allega alla release dopo la prova; a mano si può allegarla a una release esistente.
 - **Da fare:** Wi-Fi impostato da Onda Console, installazione senza Internet, prova su un mini PC vero.
 
+## PC dedicato su Windows e stato di sicurezza (dalla 4.0.13-onda.28)
+
+**PC dedicato allo schermo** (`resources\updater\onda-kiosk.ps1`, installato con il player): da lanciare una volta
+come amministratore dopo l'installazione (e, se c'è già, dopo l'abbinamento: i dati del player passano al nuovo utente
+e lo schermo resta abbinato):
+
+```
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\Onda\Onda Player\resources\updater\onda-kiosk.ps1"
+```
+
+- utente Windows `OndaSchermo` **senza diritti di amministratore** (`-Utente` per un altro nome), password casuale che
+  nessuno conosce, **accesso automatico**: la password è un segreto LSA cifrato da Windows, mai in chiaro nel registro;
+- per quell'utente **niente desktop**: al posto di Esplora risorse parte `onda-kiosk-shell.vbs`, che avvia Onda Player
+  e lo riavvia se si chiude; niente Gestione attività, blocco del PC, cambio password, notifiche;
+- schermo e PC mai in sospensione, ibernazione spenta; **Windows Update** installa e riavvia fuori dalle 7-23
+  (`-OraInizio`, `-OraFine`, al massimo 18 ore);
+- **firewall**: webhook locale (9697) solo dalla rete locale; tolte le regole larghe create quando qualcuno risponde
+  «Consenti» alla richiesta di Windows;
+- per amministrare: Ctrl+Alt+Canc › Cambia utente, Maiusc tenuto all'avvio per saltare l'accesso automatico, o il
+  controllo remoto di Onda. `-Togli` riporta il PC com'era (`-EliminaUtente` toglie anche l'utente).
+  Registro: `%ProgramData%\Onda Player\kiosk.log`.
+
+Funziona su Windows 10/11 Pro e Home (non serve l'edizione Enterprise o IoT, a differenza di Shell Launcher).
+
+**Stato di sicurezza del PC**: l'aggiornatore (SYSTEM, ogni 2 minuti) scrive una volta all'ora `security.json` nella
+cartella di attesa: BitLocker del disco di sistema, Defender (protezione in tempo reale, età delle firme), firewall di
+Windows, riavvio in sospeso, ultimo aggiornamento, utente dello schermo e accesso automatico, utente collegato e se è
+amministratore. Il player lo manda a Onda nell'hello (solo i campi previsti); Onda lo mostra nella scheda dello schermo
+(«Sicurezza del PC») e la prova generale lo controlla.
+
+Prova automatica: workflow "Onda Player - PC dedicato su Windows" (Windows vero su GitHub, player finto): 21 controlli,
+dall'utente creato al ritorno indietro con `-Togli`. BitLocker non si attiva da qui: chiede TPM e la custodia della
+chiave di ripristino (da fare a mano, `manage-bde -on C:` con la chiave salvata fuori dal PC).
+
 ## Server locale (porta 9696)
 
 Il player serve layout, contenuti e pacchetti HTML al proprio renderer su `http://localhost:9696`. Nel player Xibo
