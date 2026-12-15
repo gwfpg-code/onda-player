@@ -79,9 +79,10 @@ public static class OndaLsa {
     IntPtr h = Open(); var k = Str(key);
     try {
       uint st;
-      if (value == null) st = LsaStorePrivateData(h, ref k, IntPtr.Zero);
+      // PowerShell passa $null come stringa vuota: vuota = cancella il segreto
+      if (string.IsNullOrEmpty(value)) st = LsaStorePrivateData(h, ref k, IntPtr.Zero);
       else { var v = Str(value); st = LsaStorePrivateData(h, ref k, ref v); Marshal.FreeHGlobal(v.Buffer); }
-      if (st != 0 && value != null) throw new System.ComponentModel.Win32Exception(LsaNtStatusToWinError(st));
+      if (st != 0 && !string.IsNullOrEmpty(value)) throw new System.ComponentModel.Win32Exception(LsaNtStatusToWinError(st));
     } finally { Marshal.FreeHGlobal(k.Buffer); LsaClose(h); }
   }
   public static bool Exists(string key) {

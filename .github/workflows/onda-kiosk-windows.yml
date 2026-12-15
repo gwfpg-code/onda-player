@@ -18,7 +18,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force C:\Onda | Out-Null
-          Copy-Item C:\Windows\System32\notepad.exe C:\Onda\onda-player.exe
+          # player finto che resta acceso (notepad.exe su Windows 11 apre l'app dello Store e si chiude)
+          'class P { static void Main() { System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite); } }' | Set-Content C:\Onda\p.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:C:\Onda\onda-player.exe C:\Onda\p.cs
           New-Item -ItemType Directory -Force "$env:APPDATA\onda-player" | Out-Null
           '{"onda_url": "https://onda.example.it", "hardware_key": "abc"}' | Set-Content "$env:APPDATA\onda-player\onda.json"
           # regola larga come quella che Windows crea quando qualcuno risponde "Consenti"
