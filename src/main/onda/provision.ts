@@ -27,7 +27,7 @@ import { dataDir, orderedDisplays } from './onda';
 import { forcedOff, isOn, normalize } from './hours';
 import { identifyHtml, identifySeconds } from './identify';
 import { applyTouchConfig, touchReport, touchSent } from './touch';
-import { handleOffer, hasUpdater, updateReport } from './updater';
+import { handleOffer, hasUpdater, securityReport, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
 import { keepDisplayAwake, monitorOff, monitorOn, supported, PowerResult } from './power';
@@ -217,7 +217,7 @@ export async function hello(): Promise<any> {
           ...(remoteAvailable() ? ['remote'] : []), 'identify'], monitor: lastPower,
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
-        touch: sentTouch,
+        touch: sentTouch, security: securityReport(),
       }),
       signal: AbortSignal.timeout(15000),
     });

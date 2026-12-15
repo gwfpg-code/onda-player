@@ -61,6 +61,30 @@ function readStatus(): Report | null {
   }
 }
 
+/** Stato di sicurezza del PC scritto dall'aggiornatore di Windows (SYSTEM, ogni ora): solo i campi previsti. */
+export function securityReport(): Record<string, unknown> | undefined {
+  if (process.platform !== 'win32') {
+    return undefined;
+  }
+  try {
+    const s = JSON.parse(readFileSync(join(stageDir(), 'security.json'), 'utf-8'));
+    if (!s || typeof s !== 'object') {
+      return undefined;
+    }
+    const out: Record<string, unknown> = {};
+    for (const k of ['at', 'os', 'bitlocker', 'firewall_off', 'last_update', 'kiosk_user', 'session_user']) {
+      if (typeof s[k] === 'string') out[k] = s[k].slice(0, 120);
+    }
+    for (const k of ['defender', 'firewall', 'reboot_pending', 'autologon', 'session_admin']) {
+      if (typeof s[k] === 'boolean') out[k] = s[k];
+    }
+    if (Number.isInteger(s.defender_signature_days)) out.defender_signature_days = s.defender_signature_days;
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Esito da riferire a Onda nell'hello: quello dell'aggiornatore se riguarda la versione in corso, se no il mio. */
 export function updateReport(): Report | undefined {
   const st = readStatus();

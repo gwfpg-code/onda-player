@@ -15,6 +15,51 @@
 $ErrorActionPreference = 'Stop'
 $stage = Join-Path $env:ProgramData 'Onda Player\update'
 $manifestPath = Join-Path $stage 'manifest.json'
+
+# Stato di sicurezza del PC (una volta all'ora): BitLocker, Defender, firewall, riavvio in sospeso, ultimo
+# aggiornamento di Windows, utente dello schermo e se è amministratore. Lo legge il player e lo riferisce a Onda.
+function Write-Security {
+  $o = [ordered]@{ at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  try { $o.os = (Get-CimInstance Win32_OperatingSystem | ForEach-Object { "$($_.Caption) ($($_.BuildNumber))" }) } catch { }
+  try { $o.bitlocker = [string](Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop).ProtectionStatus } catch { $o.bitlocker = 'sconosciuto' }
+  try {
+    $mp = Get-MpComputerStatus -ErrorAction Stop
+    $o.defender = [bool]$mp.RealTimeProtectionEnabled; $o.defender_signature_days = [int]$mp.AntivirusSignatureAge
+  } catch { $o.defender = $null }
+  try {
+    $off = @(Get-NetFirewallProfile -ErrorAction Stop | Where-Object { -not $_.Enabled } | ForEach-Object { $_.Name })
+    $o.firewall = ($off.Count -eq 0); $o.firewall_off = ($off -join ',')
+  } catch { $o.firewall = $null }
+  $o.reboot_pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
+                      (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')
+  try {
+    $hf = Get-HotFix -ErrorAction Stop | Where-Object { $_.InstalledOn } | Sort-Object InstalledOn -Descending | Select-Object -First 1
+    if ($hf) { $o.last_update = $hf.InstalledOn.ToString('yyyy-MM-dd') }
+  } catch { }
+  try { $o.kiosk_user = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Onda\Onda Player' -ErrorAction Stop).KioskUser } catch { $o.kiosk_user = '' }
+  try { $o.autologon = ((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon').AutoAdminLogon -eq '1') } catch { }
+  try {
+    $user = (Get-CimInstance Win32_ComputerSystem).UserName
+    $o.session_user = [string]$user
+    if ($user) {
+      $admins = (New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+      $names = @(Get-LocalGroupMember -Group $admins -ErrorAction Stop | ForEach-Object { $_.Name })
+      $o.session_admin = [bool]($names -contains $user)
+    }
+  } catch { }
+  try {
+    if (-not (Test-Path -LiteralPath $stage)) { return }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('onda-security-' + [guid]::NewGuid().ToString('N') + '.json')
+    [IO.File]::WriteAllText($tmp, ($o | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination (Join-Path $stage 'security.json') -Force
+  } catch { }
+}
+$secFile = Join-Path $stage 'security.json'
+if ($env:ONDA_SECURITY_NOW -or -not (Test-Path -LiteralPath $secFile) -or
+    ((Get-Date) - (Get-Item -LiteralPath $secFile).LastWriteTime).TotalMinutes -gt 55) {
+  try { Write-Security } catch { }
+}
+
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { exit 0 }
 
 $tmpRoot = [IO.Path]::GetTempPath()

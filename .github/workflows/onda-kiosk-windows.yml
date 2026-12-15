@@ -1,0 +1,97 @@
+name: 'Onda Player - PC dedicato su Windows'
+
+# Prova di installer/updater/onda-kiosk.ps1 (utente dello schermo, accesso automatico, niente desktop, firewall,
+# Windows Update), del lanciatore onda-kiosk-shell.vbs e dello stato di sicurezza scritto da onda-update.ps1,
+# su un Windows vero (runner di GitHub, già amministratore). Onda Player finto: una copia di notepad.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['installer/updater/onda-kiosk*', 'installer/updater/onda-update.ps1', '.github/workflows/onda-kiosk-windows.yml']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Player finto e dati già abbinati
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\Onda | Out-Null
+          Copy-Item C:\Windows\System32\notepad.exe C:\Onda\onda-player.exe
+          New-Item -ItemType Directory -Force "$env:APPDATA\onda-player" | Out-Null
+          '{"onda_url": "https://onda.example.it", "hardware_key": "abc"}' | Set-Content "$env:APPDATA\onda-player\onda.json"
+          # regola larga come quella che Windows crea quando qualcuno risponde "Consenti"
+          New-NetFirewallRule -DisplayName 'onda-player.exe' -Direction Inbound -Action Allow -Program C:\Onda\onda-player.exe -Profile Any | Out-Null
+      - name: PC dedicato
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File installer\updater\onda-kiosk.ps1 -Utente OndaProva -Player C:\Onda\onda-player.exe -OraInizio 7 -OraFine 22
+      - name: Controlli
+        shell: pwsh
+        run: |
+          $fail = 0
+          function Check($name, $ok) { if ($ok) { "ok   $name" } else { "NO   $name"; $script:fail = 1 } }
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class T {
+            [StructLayout(LayoutKind.Sequential)] public struct U { public ushort L; public ushort M; public IntPtr B; }
+            [StructLayout(LayoutKind.Sequential)] public struct A { public int Len; public IntPtr R; public IntPtr O; public uint At; public IntPtr S; public IntPtr Q; }
+            [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr s, ref A a, uint acc, out IntPtr h);
+            [DllImport("advapi32.dll")] static extern uint LsaRetrievePrivateData(IntPtr h, ref U k, out IntPtr d);
+            public static bool Has(string key) {
+              var a = new A(); IntPtr h; LsaOpenPolicy(IntPtr.Zero, ref a, 0x4, out h);
+              var k = new U(); k.B = Marshal.StringToHGlobalUni(key); k.L = (ushort)(key.Length*2); k.M = (ushort)(key.Length*2+2);
+              IntPtr d; return LsaRetrievePrivateData(h, ref k, out d) == 0 && d != IntPtr.Zero;
+            }
+          }
+          '@
+          $u = Get-LocalUser -Name OndaProva -ErrorAction SilentlyContinue
+          Check 'utente creato e attivo' ($u -and $u.Enabled)
+          $admins = (New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+          Check 'non amministratore' (-not (Get-LocalGroupMember -Group $admins | Where-Object { $_.Name -like '*\OndaProva' }))
+          $wl = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+          Check 'accesso automatico' ($wl.AutoAdminLogon -eq '1' -and $wl.DefaultUserName -eq 'OndaProva')
+          Check 'password non in chiaro nel registro' ($null -eq $wl.DefaultPassword)
+          Check 'password come segreto LSA' ([T]::Has('DefaultPassword'))
+          $sid = $u.SID.Value
+          $prof = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath
+          reg.exe load HKU\Prova "$prof\NTUSER.DAT" | Out-Null
+          $shell = (Get-ItemProperty 'Registry::HKEY_USERS\Prova\Software\Microsoft\Windows NT\CurrentVersion\Winlogon').Shell
+          $pol = Get-ItemProperty 'Registry::HKEY_USERS\Prova\Software\Microsoft\Windows\CurrentVersion\Policies\System'
+          [GC]::Collect(); reg.exe unload HKU\Prova | Out-Null
+          Check 'Onda Player al posto del desktop' ($shell -like '*onda-kiosk-shell.vbs*C:\Onda\onda-player.exe*')
+          Check 'niente Gestione attività e blocco' ($pol.DisableTaskMgr -eq 1 -and $pol.DisableLockWorkstation -eq 1)
+          Check 'dati del player copiati (resta abbinato)' ((Get-Content "$prof\AppData\Roaming\onda-player\onda.json" -Raw) -like '*hardware_key*')
+          $fw = Get-NetFirewallRule -DisplayName 'Onda Player - webhook locale' -ErrorAction SilentlyContinue
+          Check 'firewall: 9697 solo dalla rete locale' ($fw -and ((($fw | Get-NetFirewallAddressFilter).RemoteAddress) -contains 'LocalSubnet') -and (($fw | Get-NetFirewallPortFilter).LocalPort -eq '9697'))
+          Check 'firewall: regola larga tolta' (-not (Get-NetFirewallRule -DisplayName 'onda-player.exe' -ErrorAction SilentlyContinue))
+          $wu = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
+          Check 'Windows Update fuori dalle 7-22' ($wu.ActiveHoursStart -eq 7 -and $wu.ActiveHoursEnd -eq 22)
+          Check 'segnato in Onda' ((Get-ItemProperty 'HKLM:\SOFTWARE\Onda\Onda Player').KioskUser -eq 'OndaProva')
+          # lanciatore: avvia il player e lo riavvia se si chiude
+          $l = Start-Process cscript.exe -ArgumentList '//B', '//Nologo', "installer\updater\onda-kiosk-shell.vbs", 'C:\Onda\onda-player.exe' -PassThru
+          Start-Sleep 4
+          $p1 = Get-Process onda-player -ErrorAction SilentlyContinue
+          Check 'lanciatore: player avviato' ($p1)
+          $p1 | Stop-Process -Force
+          Start-Sleep 8
+          Check 'lanciatore: player riavviato dopo la chiusura' (Get-Process onda-player -ErrorAction SilentlyContinue)
+          Stop-Process -Id $l.Id -Force; Get-Process onda-player -ErrorAction SilentlyContinue | Stop-Process -Force
+          # stato di sicurezza (aggiornatore come amministratore, come SYSTEM sul PC vero)
+          New-Item -ItemType Directory -Force "$env:ProgramData\Onda Player\update" | Out-Null
+          $env:ONDA_SECURITY_NOW = '1'
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\updater\onda-update.ps1
+          $sec = Get-Content "$env:ProgramData\Onda Player\update\security.json" -Raw | ConvertFrom-Json
+          $sec | Format-List | Out-String | Write-Host
+          Check 'sicurezza: firewall e BitLocker letti' ($sec.firewall -is [bool] -and $sec.bitlocker)
+          Check 'sicurezza: utente dello schermo' ($sec.kiosk_user -eq 'OndaProva' -and $sec.autologon -eq $true)
+          Check 'sicurezza: sistema' ($sec.os -like '*Windows*')
+          # si torna indietro
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\updater\onda-kiosk.ps1 -Utente OndaProva -Togli -EliminaUtente
+          $wl = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+          Check 'tolto: niente accesso automatico' ($wl.AutoAdminLogon -eq '0')
+          Check 'tolto: segreto LSA cancellato' (-not [T]::Has('DefaultPassword'))
+          Check 'tolto: utente eliminato' (-not (Get-LocalUser -Name OndaProva -ErrorAction SilentlyContinue))
+          Check 'tolto: regola del firewall' (-not (Get-NetFirewallRule -DisplayName 'Onda Player - webhook locale' -ErrorAction SilentlyContinue))
+          Get-Content "$env:ProgramData\Onda Player\kiosk.log"
+          if ($fail) { throw 'Controlli non superati' }
