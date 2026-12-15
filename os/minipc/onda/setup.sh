@@ -35,9 +35,9 @@ done
 in-target sh -c "$APT update </dev/null" || echo "apt update non riuscito"
 
 # ---------------------------------------------------------------- Onda Player, o Onda Player Web senza AVX
-# Onda Player (Electron) vuole una CPU con AVX. Senza (Celeron J3455, J4125, N5105…) il mini PC apre Onda Player Web
-# di Onda in Firefox a tutto schermo: niente spegnimento vero del monitor, VNC e riavvio da Onda.
-if grep -qw avx /proc/cpuinfo; then MODE=player; else MODE=web; fi
+# Di serie Onda Player, su tutte le CPU (anche senza AVX: provato il 15 dicembre 2026 su Westmere e in VM Nehalem).
+# Onda Player Web in Firefox solo se chiesto all'avvio della chiavetta (parametro onda.mode=web).
+if grep -qw onda.mode=web /proc/cmdline; then MODE=web; else MODE=player; fi
 printf 'MODE=%s\nURL=%s\n' "$MODE" "$url" > $T/etc/onda-kiosk.conf
 echo "Modalità: $MODE"
 if [ "$MODE" = web ]; then

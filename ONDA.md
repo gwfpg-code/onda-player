@@ -235,11 +235,11 @@ aggiornamenti già dentro (Onda Admin › Onda Player e "Aggiungi schermo" di On
   il webhook locale del player (9697, spento di serie); aggiornamenti di sicurezza di Debian automatici con riavvio
   alle 4:30 se servono; aggiornamenti del player dall'aggiornatore firmato (come col .deb di Onda). Nome della
   macchina `onda-<ultime 6 cifre del MAC>`. Firmware Intel, AMD, Realtek e decodifica video VA-API.
-- **CPU senza AVX** (Celeron J3455, J4125, N5105…): Onda Player (Electron) non parte, quindi l'installazione lo
-  riconosce da sola e mette **Firefox ESR in modalità chiosco con Onda Player Web** (`<onda>/play/`, abbinamento
-  come schermo "Browser"). Una pagina d'avvio aspetta che Onda risponda (al massimo 2 minuti, poi apre comunque: il
-  Onda Player Web parte anche offline). Con Onda Player Web: niente spegnimento vero del monitor, VNC, riavvio da Onda,
-  webhook locale. Modalità scritta in `/etc/onda-kiosk.conf`.
+- **CPU senza AVX** (Celeron N3350, J3455, J4125…): Onda Player parte anche lì. Verificato il 15 dicembre 2026: il
+  .deb onda.27 avviato su una CPU senza AVX (Xeon Westmere) e l'immagine provata in VM con CPU Nehalem. Il binario di
+  Electron contiene codice AVX, ma lo usa solo se la CPU lo ha (lo stesso vale per la versione Windows; il modulo
+  better-sqlite3 per Windows ha istruzioni AVX/FMA solo nelle funzioni del runtime Microsoft che controllano la CPU).
+  Onda Player Web in Firefox resta come scelta a mano: parametro `onda.mode=web` all'avvio della chiavetta.
 - **Registro dell'installazione:** `/var/log/onda-setup.log` sul mini PC.
 - **Prova automatica:** workflow "Onda Player - immagine mini PC" (`scripts/test-minipc.sh`): VM UEFI con KVM,
   installazione dal menu, controlli del disco installato, primo avvio con il player che chiama un finto Onda, su una CPU con AVX e su una senza (Onda Player Web);
@@ -382,7 +382,7 @@ tocchi, conto alla rovescia, invito); il player la riceve con il contatto period
 - **Decisioni** in `onda-touch.js`, copia **identica** di `backend/app/static/js/onda-touch.js` di Onda (lo stesso
   codice di Onda Player Web): quando cambia in Onda va ricopiato qui.
 - **Prova:** `sh scripts/test-touch.sh` (Electron vero, siti https finti); in CI `.github/workflows/onda-test.yml`.
-  Electron 43 vuole un processore con AVX: sulla VM di collaudo non parte.
+  (La nota del 9 dicembre "Electron 43 vuole AVX" era sbagliata: vedi l'immagine per i mini PC.)
 - **Zone tocco (dalla 4.0.13-onda.26, con Onda 0.53.0):** fino a 6 rettangoli dello schermo con un nome (scheda
   dello schermo › Schermo touch › Zone tocco). In attesa, un tocco in una zona non apre la navigazione: diventa
   l'evento `touch.zone` (`data.zone` = nome) della fonte di Onda che accetta quel tipo (Eventi › Fonti › Schermo

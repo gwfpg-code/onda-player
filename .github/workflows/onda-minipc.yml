@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # host: CPU con AVX → Onda Player; Nehalem: senza AVX (come i Celeron J3455) → client web in Firefox
+        # host: CPU con AVX; Nehalem: senza AVX (come le Celeron N3350/J3455). In tutte e due deve partire Onda Player
         cpu: [host, Nehalem]
     env:
       GH_TOKEN: ${{ github.token }}
