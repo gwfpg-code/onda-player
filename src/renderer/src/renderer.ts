@@ -146,7 +146,7 @@ const resolveMainCallback = async () => {
 };
 
 /**
- * Onda: player non configurato. Prima il provisioning dalla console di Onda (codice sullo schermo);
+ * Onda: player non configurato. Prima il provisioning da Onda Admin (codice sullo schermo);
  * la configurazione manuale di Xibo resta come riserva. Usato sia al primo avvio sia quando main
  * chiede la configurazione.
  */

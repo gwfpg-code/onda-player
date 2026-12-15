@@ -1,7 +1,7 @@
 /*
  * Onda Player - orari di accensione (AGPLv3, come il progetto originale).
  *
- * Stesse regole di Onda (backend/app/hours.py), così player e pannello decidono allo stesso modo:
+ * Stesse regole di Onda (backend/app/hours.py), così player e Onda Console decidono allo stesso modo:
  *   week[0..6], lunedì = 0; null = giorno di chiusura; {on, off} = fascia "HH:MM".
  *   on == off              -> acceso tutto il giorno
  *   off < on (18:00-02:00) -> la fascia prosegue oltre la mezzanotte: la coda appartiene al giorno
@@ -86,8 +86,8 @@ export function isOn(hours: Hours | null, now: Date = new Date()): boolean {
 }
 
 /**
- * Spento a mano dal pannello di Onda (comando «Spegni», Onda >= 0.60.0): {until: ISO | null}.
- * Vale fino a `until` (null: finché non lo si riaccende dal pannello), anche senza rete.
+ * Spento a mano da Onda Console (comando «Spegni», Onda >= 0.60.0): {until: ISO | null}.
+ * Vale fino a `until` (null: finché non lo si riaccende da Onda Console), anche senza rete.
  */
 export function forcedOff(raw: any, now: Date = new Date()): boolean {
   if (!raw || typeof raw !== 'object') {

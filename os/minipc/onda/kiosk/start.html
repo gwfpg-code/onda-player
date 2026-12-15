@@ -7,9 +7,9 @@
 </style></head>
 <body><div id="msg"><p>Collegamento a Onda…</p></div>
 <script>
-// Onda: pagina d'avvio del mini PC in modalità client web (CPU senza AVX). Aspetta che Onda risponda (al mattino
-// il router può accendersi dopo il mini PC), poi apre il client web; dopo 2 minuti lo apre comunque, perché il
-// client web ha i contenuti in cache e parte anche senza rete. L'indirizzo arriva dopo il # (lo mette .xinitrc).
+// Onda: pagina d'avvio del mini PC in modalità Onda Player Web (CPU senza AVX). Aspetta che Onda risponda (al mattino
+// il router può accendersi dopo il mini PC), poi apre Onda Player Web; dopo 2 minuti lo apre comunque, perché il
+// Onda Player Web ha i contenuti in cache e parte anche senza rete. L'indirizzo arriva dopo il # (lo mette .xinitrc).
 var target = decodeURIComponent(location.hash.slice(1));
 var msg = document.getElementById('msg');
 var start = Date.now();
@@ -27,6 +27,6 @@ if (/^https?:\/\//.test(target)) {
   attempt();
 } else {
   msg.innerHTML = '<p>Questo mini PC è stato installato con un\'immagine senza l\'indirizzo di Onda.</p>' +
-    '<p class="small">Scarica l\'immagine dal pannello di Onda (Aggiungi schermo) e reinstalla.</p>';
+    '<p class="small">Scarica l\'immagine da Onda Console (Aggiungi schermo) e reinstalla.</p>';
 }
 </script></body></html>

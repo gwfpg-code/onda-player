@@ -1,6 +1,6 @@
 #!/bin/sh
 # Onda: sessione chiosco. Niente salvaschermo né spegnimento per inattività: il monitor lo comanda il player
-# (orari e "Spegni" dal pannello, con xset dpms force off/on).
+# (orari e "Spegni" da Onda Console, con xset dpms force off/on).
 xset s off s noblank
 xset +dpms dpms 0 0 0
 openbox &
@@ -9,7 +9,7 @@ MODE=player
 URL=""
 [ -r /etc/onda-kiosk.conf ] && . /etc/onda-kiosk.conf
 if [ "$MODE" = web ]; then
-  # CPU senza AVX: client web di Onda in Firefox (l'identità dello schermo resta nel profilo di Firefox)
+  # CPU senza AVX: Onda Player Web in Firefox (l'identità dello schermo resta nel profilo di Firefox)
   page="file:///usr/share/onda/start.html#$URL/play/"
   while true; do
     pgrep -u "$(id -u)" -x firefox-esr >/dev/null || firefox-esr --kiosk "$page"

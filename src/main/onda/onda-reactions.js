@@ -1,7 +1,7 @@
 /*
  * Onda – esecutore delle reazioni agli eventi (pacchetto regole onda-rules-1).
  *
- * Un solo codice per l'anteprima simulata del pannello e per Onda Player: decide in locale, senza rete,
+ * Un solo codice per l'anteprima simulata di Onda Console e per Onda Player: decide in locale, senza rete,
  * quale reazione parte, per quanto, con quale pausa e priorità. Nessuna dipendenza, ES5 senza moduli:
  * nel browser espone window.OndaReactions, in Node module.exports.
  *

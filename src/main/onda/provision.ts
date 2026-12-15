@@ -5,7 +5,7 @@
  * hardware e un segreto generato al primo avvio, e mostra il codice di 6 caratteri ricevuto.
  * Quando in Onda qualcuno inserisce il codice, la risposta contiene indirizzo e chiave del motore,
  * nome, monitor, schermata di attesa e hash del PIN. Poi il player continua a presentarsi ogni
- * pochi minuti e applica le modifiche fatte dal pannello.
+ * pochi minuti e applica le modifiche fatte da Onda Console.
  *
  * Orari di accensione: arrivano con la configurazione e restano in onda.json, quindi valgono anche
  * senza rete. Ogni 30 secondi il player controlla l'orario: fuori orario spegne il monitor (power.ts),
@@ -39,7 +39,7 @@ const OPTS_DEFAULT: PlayerOpts = { autostart: true, window: 'fullscreen', on_top
 type OndaSettings = {
   onda_url?: string; display?: string | number; splash?: 'onda' | 'client' | 'black'; pin_hash?: string;
   tenant?: string; hours?: any; player_opts?: PlayerOpts; touch?: any;
-  forced_off?: { until: string | null } | null;   // spento a mano dal pannello (comando «Spegni»)
+  forced_off?: { until: string | null } | null;   // spento a mano da Onda Console (comando «Spegni»)
 };
 
 let hardwareKey = '';
@@ -229,10 +229,10 @@ export async function hello(): Promise<any> {
     lastStatus = { ...body, url: base };
     touchSent(sentTouch);
     if (body.remote) {
-      handleRemote(body.remote);           // controllo remoto chiesto dalla console (senza collegamento eventi)
+      handleRemote(body.remote);           // controllo remoto chiesto da Onda Admin (senza collegamento eventi)
     }
     if (Array.isArray(body.commands)) {
-      body.commands.forEach((c: any) => handleCommand(c));   // comandi dal pannello (senza collegamento eventi)
+      body.commands.forEach((c: any) => handleCommand(c));   // comandi da Onda Console (senza collegamento eventi)
     }
     if (body.status === 'configured' && body.config) {
       const before = readSettings();
@@ -331,7 +331,7 @@ function startHoursControl() {
 
 let identifyWins: BrowserWindow[] = [];
 
-/** «Identifica» dal pannello di Onda: nome dello schermo e sede su ogni monitor, per riconoscerlo sul posto. */
+/** «Identifica» da Onda Console: nome dello schermo e sede su ogni monitor, per riconoscerlo sul posto. */
 function identifyScreen(msg: any) {
   identifyWins.forEach((w) => !w.isDestroyed() && w.close());
   const seconds = identifySeconds(msg);
@@ -351,7 +351,7 @@ function identifyScreen(msg: any) {
   console.log(`[ONDA] Identifica: nome dello schermo mostrato per ${seconds} secondi`);
 }
 
-/** Comandi dal pannello di Onda: dal collegamento eventi o nella risposta all'hello. */
+/** Comandi da Onda Console: dal collegamento eventi o nella risposta all'hello. */
 export function handleCommand(msg: any) {
   if (msg?.type === 'identify') {
     identifyScreen(msg);

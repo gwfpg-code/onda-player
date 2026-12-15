@@ -2,7 +2,7 @@
  * Onda Player - schermata del player non configurato e richiesta del PIN (AGPLv3).
  *
  * Al posto di "Use Activation Code / Configure Manually" di Xibo: logo Onda animato, codice da
- * inserire nella console di Onda, stato del collegamento. La configurazione manuale resta come
+ * inserire in Onda Admin, stato del collegamento. La configurazione manuale resta come
  * riserva (protetta dal PIN, se impostato).
  */
 const onda = (): any => (window as any).ondaAPI;
@@ -114,7 +114,7 @@ export function runOndaScreen(): Promise<{ cmsUrl: string; cmsKey: string; displ
       el.innerHTML = `${LOGO}<div class="os-text">Indirizzo di Onda</div>
         <form data-url style="display:grid;gap:12px;justify-items:center"><input name="url" placeholder="http://192.168.1.10:8080" autocomplete="off">
         <button type="submit">Collega</button></form>
-        <div class="os-muted">È l'indirizzo del pannello Onda raggiungibile da questo dispositivo.</div>
+        <div class="os-muted">È l'indirizzo di Onda Console raggiungibile da questo dispositivo.</div>
         ${error ? `<div class="os-error">${esc(error)}</div>` : ''}${foot}`;
       bind();
       (el.querySelector('form[data-url]') as HTMLFormElement).onsubmit = async (e) => {
@@ -139,7 +139,7 @@ export function runOndaScreen(): Promise<{ cmsUrl: string; cmsKey: string; displ
       if (r.status === 'pending' && r.code) {
         const code = `${r.code}`;
         el.innerHTML = `${LOGO}<div class="os-code">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</div>
-          <div class="os-text">Inserisci questo codice in Onda<br><span class="os-muted">Schermi › Aggiungi schermo › Onda Player</span></div>
+          <div class="os-text">Inserisci questo codice in Onda Console<br><span class="os-muted">Schermi › Aggiungi schermo › Onda Player</span></div>
           <div class="os-muted">Collegato a ${esc(r.url)} · in attesa della configurazione</div>${foot}`;
       } else {
         el.innerHTML = `${LOGO}<div class="os-error">${esc(r.error || 'Onda non risponde')}</div>

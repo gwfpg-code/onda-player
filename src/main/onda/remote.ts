@@ -1,5 +1,5 @@
 /*
- * Onda Player - controllo remoto dalla console di Onda (AGPLv3, come il progetto originale).
+ * Onda Player - controllo remoto da Onda Admin (AGPLv3, come il progetto originale).
  *
  * Su richiesta di Onda (messaggio {"type": "remote", "action": "start"} sul collegamento degli eventi, oppure campo
  * "remote" nella risposta all'hello) il player:
@@ -9,9 +9,9 @@
  *      cancella appena letto;
  * 2. apre lui un collegamento verso Onda (<onda>/api/player/remote/<sessione>, WebSocket) e si presenta con chiave
  *    hardware, segreto e gettone della sessione: nella sede non va aperta nessuna porta;
- * 3. quando la console arriva (Onda manda {"type": "open"}) si collega al server VNC locale e porta i byte nei due
- *    sensi; Onda li porta alla pagina della console (noVNC);
- * 4. a fine sessione (la console chiude, Onda manda "stop", durata massima) chiude tutto e ferma il server VNC.
+ * 3. quando Onda Admin arriva (Onda manda {"type": "open"}) si collega al server VNC locale e porta i byte nei due
+ *    sensi; Onda li porta alla pagina di Onda Admin (noVNC);
+ * 4. a fine sessione (Onda Admin chiude, Onda manda "stop", durata massima) chiude tutto e ferma il server VNC.
  *
  * Il server VNC gira solo durante una sessione. Registro del player: righe "[ONDA] Controllo remoto: …".
  */
@@ -91,7 +91,7 @@ export function handleRemote(msg: any) {
 async function start(req: Request) {
   const s: Session = { id: req.session, server: null, ws: null, tcp: null, timer: null, cleanup: [], ended: false };
   current = s;
-  console.log(`[ONDA] Controllo remoto: richiesta dalla console (sessione ${req.session.slice(0, 8)}` +
+  console.log(`[ONDA] Controllo remoto: richiesta da Onda Admin (sessione ${req.session.slice(0, 8)}` +
     `${req.view_only ? ', solo visione' : ''})`);
   s.timer = setTimeout(() => end(s, 'durata massima'), ((req.max_minutes || 60) + 1) * 60 * 1000);
   let port = 0;
@@ -147,7 +147,7 @@ async function openTunnel(s: Session, req: Request, port: number, error: string)
       return;
     }
     if (msg.type === 'open') {
-      if (error) {                     // la console è arrivata ma il server VNC non c'è: lo dico a Onda
+      if (error) {                     // Onda Admin è arrivata ma il server VNC non c'è: lo dico a Onda
         sock.send(JSON.stringify({ type: 'error', message: error }));
         setTimeout(() => end(s, error), 500);
         return;

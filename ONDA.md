@@ -16,18 +16,18 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Server locale (porta 9696) solo su `127.0.0.1` e `::1`, non raggiungibile dalla LAN | `src/main/express.ts` |
 | Eventi e reazioni: collegamento con Onda (WebSocket), esecutore delle reazioni, webhook locale | `src/main/onda/events.ts`, `src/main/onda/onda-reactions.js`, `src/main/onda/localwebhook.ts` |
 | Installer: MSI "Onda Player" con UpgradeCode proprio e proprietà `ONDA_URL`, .deb, snap `onda-player` | `installer/windows/`, `forge.config.cjs`, `snap/` |
-| Controllo remoto (VNC) dalla console di Onda: TightVNC su Windows, x11vnc su Linux, solo su 127.0.0.1, collegamento in uscita verso Onda | `src/main/onda/remote.ts`, `forge.config.cjs`, `.github/workflows/onda-build.yml`, `snap/` |
+| Controllo remoto (VNC) da Onda Admin: TightVNC su Windows, x11vnc su Linux, solo su 127.0.0.1, collegamento in uscita verso Onda | `src/main/onda/remote.ts`, `forge.config.cjs`, `.github/workflows/onda-build.yml`, `snap/` |
 | Scanner di codici a barre USB e scheda prodotto dal catalogo in cache (incrementale, impostazioni dello scanner da Onda) | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
 | Schermo touch: pagine web da navigare dallo schermo, conto alla rovescia e ritorno ai contenuti | `src/main/onda/touch.ts`, `src/main/onda/onda-touch.js` (copia di Onda), `test/onda/touch-harness.cjs`, `scripts/test-touch.sh` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda
 
-Il player non configurato mostra il logo Onda animato e un **codice di 6 caratteri**: si inserisce nella console o nel
-pannello di Onda (Schermi › Aggiungi schermo › Onda Player) insieme a sede, nome, formato, monitor, schermata di attesa e PIN.
+Il player non configurato mostra il logo Onda animato e un **codice di 6 caratteri**: si inserisce in Onda Admin o nel
+Onda Console (Schermi › Aggiungi schermo › Onda Player) insieme a sede, nome, formato, monitor, schermata di attesa e PIN.
 Il player riceve indirizzo e chiave del motore, si registra e Onda lo abbina e lo autorizza da solo.
 
-- **Indirizzo di Onda:** gli installer scaricati da Onda (Console › Onda Player, o "Aggiungi schermo" nel pannello)
+- **Indirizzo di Onda:** gli installer scaricati da Onda (Onda Admin › Onda Player, o "Aggiungi schermo" in Onda Console)
   ce l'hanno già dentro e il player non lo chiede (dalla versione 4.0.13-onda.13). Onda lo scrive:
   - nel .msi come proprietà `ONDA_URL`, che il pacchetto copia nel registro (`HKLM\SOFTWARE\Onda\Onda Player` ›
     `OndaUrl`); a mano: `msiexec /i onda-player.msi ONDA_URL=http://192.168.1.10:8080`;
@@ -38,7 +38,7 @@ Il player riceve indirizzo e chiave del motore, si registra e Onda lo abbina e l
   tre il player lo chiede (es. `http://192.168.1.10:8080`).
 - **Identità del dispositivo:** chiave hardware + un segreto generato al primo avvio (`onda/identity.json`). Il codice da
   solo non basta a farsi mandare la configurazione.
-- **Sincronizzazione:** ogni 5 minuti il player richiama Onda e applica monitor, schermata di attesa, PIN e orari di accensione cambiati dal pannello.
+- **Sincronizzazione:** ogni 5 minuti il player richiama Onda e applica monitor, schermata di attesa, PIN e orari di accensione cambiati da Onda Console.
 - **Configurazione manuale** (indirizzo e chiave del CMS, come in Xibo): pulsante in basso nella schermata del codice.
 - Codice: `src/main/onda/provision.ts`, `src/renderer/src/onda/OndaScreen.ts`. API di Onda: `POST /api/player/hello`,
   `GET /api/player/splash` (dalla onda.7 chiave hardware e segreto negli header `X-Onda-Hardware-Key` e
@@ -52,7 +52,7 @@ Si presenta con chiave hardware e segreto, come per il provisioning, riceve il p
 (`onda-rules-1`, aggiornato entro 30 secondi da ogni modifica) e gli eventi che lo riguardano.
 
 - **Decisione:** `src/main/onda/onda-reactions.js`, copia **identica** di `backend/app/static/js/onda-reactions.js` di
-  Onda (lo stesso codice dell'anteprima del pannello). Quando cambia in Onda va ricopiato qui.
+  Onda (lo stesso codice dell'anteprima di Onda Console). Quando cambia in Onda va ricopiato qui.
 - **Tutto schermo:** il layout del loop pubblicato da Onda contiene una zona trasparente sopra il loop, il cassetto
   con i contenuti delle reazioni e un'azione per contenuto con un codice trigger (`onda-r<regola>-<n>`). Il player
   attiva i codici in sequenza, come `POST /trigger` ma dall'interno: il contenuto compare a tutto schermo e il loop
@@ -116,7 +116,7 @@ Authorization: Bearer <token della fonte>
 ## Aggiornamento automatico
 
 Dalla versione 4.0.13-onda.14, il player installato con un installer scaricato da Onda si aggiorna da solo. Le regole
-su quando farlo stanno in Onda: Console › Impostazioni › Onda Player, poi per cliente e per schermo. Il player non ha i
+su quando farlo stanno in Onda: Onda Admin › Impostazioni › Onda Player, poi per cliente e per schermo. Il player non ha i
 permessi per installare, quindi il lavoro si divide così:
 
 1. Nell'`hello` il player dice di avere l'aggiornatore (capacità `auto_update`, presente se c'è la chiave pubblica di
@@ -171,7 +171,7 @@ con l'immagine Onda per i mini PC.
 
 ## Schermate di attesa
 
-Scelta nel pannello: **logo Onda animato**, **logo del cliente** o **schermo nero**. Vale mentre il player aspetta
+Scelta in Onda Console: **logo Onda animato**, **logo del cliente** o **schermo nero**. Vale mentre il player aspetta
 l'autorizzazione e quando non c'è nulla in onda: con il player gestito da Onda il layout predefinito del motore
 (quello con il logo Xibo) non viene mai mostrato.
 
@@ -199,9 +199,9 @@ Onda pubblica uno schermo nero, che resta come rete di sicurezza.
 **Da provare su ogni modello di monitor:** alcuni vanno in standby e si riaccendono quando torna il segnale, molti
 televisori invece mostrano "nessun segnale" e poi si spengono del tutto, senza riaccendersi da soli.
 
-## Comandi dal pannello: Spegni e Identifica (dalla 4.0.13-onda.27, con Onda 0.60.0)
+## Comandi da Onda Console: Spegni e Identifica (dalla 4.0.13-onda.27, con Onda 0.60.0)
 
-- **Spegni / Accendi:** dal pannello (scheda dello schermo o più schermi insieme) uno schermo si spegne a mano. Arriva
+- **Spegni / Accendi:** da Onda Console (scheda dello schermo o più schermi insieme) uno schermo si spegne a mano. Arriva
   negli orari (`config.hours.forced_off = {until}`; `until` null = finché non lo si riaccende), resta in `onda.json`
   (`forced_off`) e conta come fuori orario anche senza rete, fino a `until`. Onda manda `config` sul collegamento
   eventi, così il player rilegge subito; senza eventi si applica al contatto successivo (al massimo un minuto). Onda
@@ -215,7 +215,7 @@ televisori invece mostrano "nessun segnale" e poi si spengono del tutto, senza r
 
 ISO d'installazione per i mini PC dedicati (decisione del 14 dicembre 2026): **Debian 13** minimale, installazione
 **automatica che cancella il disco**, immagine **scaricata da Onda** con l'indirizzo di Onda e la chiave degli
-aggiornamenti già dentro (Console › Onda Player e "Aggiungi schermo" del pannello, dalla 0.61.0).
+aggiornamenti già dentro (Onda Admin › Onda Player e "Aggiungi schermo" di Onda Console, dalla 0.61.0).
 
 - **Costruzione:** `sh os/minipc/build-iso.sh <onda-player.deb> <uscita.iso>` (serve xorriso). Parte dall'ISO
   netinst ufficiale di Debian (verificata con SHA256SUMS) e aggiunge `preseed.cfg`, i menu di avvio (BIOS e UEFI,
@@ -236,15 +236,15 @@ aggiornamenti già dentro (Console › Onda Player e "Aggiungi schermo" del pann
   alle 4:30 se servono; aggiornamenti del player dall'aggiornatore firmato (come col .deb di Onda). Nome della
   macchina `onda-<ultime 6 cifre del MAC>`. Firmware Intel, AMD, Realtek e decodifica video VA-API.
 - **CPU senza AVX** (Celeron J3455, J4125, N5105…): Onda Player (Electron) non parte, quindi l'installazione lo
-  riconosce da sola e mette **Firefox ESR in modalità chiosco con il client web di Onda** (`<onda>/play/`, abbinamento
+  riconosce da sola e mette **Firefox ESR in modalità chiosco con Onda Player Web** (`<onda>/play/`, abbinamento
   come schermo "Browser"). Una pagina d'avvio aspetta che Onda risponda (al massimo 2 minuti, poi apre comunque: il
-  client web parte anche offline). Con il client web: niente spegnimento vero del monitor, VNC, riavvio da Onda,
+  Onda Player Web parte anche offline). Con Onda Player Web: niente spegnimento vero del monitor, VNC, riavvio da Onda,
   webhook locale. Modalità scritta in `/etc/onda-kiosk.conf`.
 - **Registro dell'installazione:** `/var/log/onda-setup.log` sul mini PC.
 - **Prova automatica:** workflow "Onda Player - immagine mini PC" (`scripts/test-minipc.sh`): VM UEFI con KVM,
-  installazione dal menu, controlli del disco installato, primo avvio con il player che chiama un finto Onda, su una CPU con AVX e su una senza (client web);
+  installazione dal menu, controlli del disco installato, primo avvio con il player che chiama un finto Onda, su una CPU con AVX e su una senza (Onda Player Web);
   schermate nell'artefatto `minipc-risultati`. Con un tag `v*` l'ISO si allega alla release dopo la prova; a mano si può allegarla a una release esistente.
-- **Da fare:** Wi-Fi impostato dal pannello, installazione senza Internet, prova su un mini PC vero.
+- **Da fare:** Wi-Fi impostato da Onda Console, installazione senza Internet, prova su un mini PC vero.
 
 ## Server locale (porta 9696)
 
@@ -260,7 +260,7 @@ sede arriveranno con la funzione Eventi e reazioni di Onda, su un endpoint separ
 
 In ordine di priorità:
 
-0. dal pannello Onda (pagina dello schermo › Onda Player › Monitor): è il modo normale, il player lo riceve da solo;
+0. da Onda Console (pagina dello schermo › Onda Player › Monitor): è il modo normale, il player lo riceve da solo;
 1. opzione `--display=2` (numero da 1, da sinistra a destra) oppure `--display=HDMI` (parte dell'etichetta);
 2. variabile d'ambiente `ONDA_DISPLAY`;
 3. file `onda.json` nella cartella dati del player: `{"display": 2}`.
@@ -297,7 +297,7 @@ WSL: `wslrelay.exe` inoltra a Windows le porte aperte dentro Linux (rimedio: `lo
 Dalla versione 4.0.13-onda.16 il player lo dice a Onda (`hello` › `file_server`: `ok`, `port`, `error`, `owner`,
 `since`). Il nome del programma lo cerca con `netstat -ano` e `tasklist` su Windows, e con `ss -ltnp` su Linux
 (`src/main/onda/fileserver.ts`). Quando la porta si occupa o si libera, il player manda subito un `hello`. Onda mostra
-l'avviso nella scheda dello schermo e in Console › Onda Player.
+l'avviso nella scheda dello schermo e in Onda Admin › Onda Player.
 
 ## Riproduzione per il monitoraggio
 
@@ -323,12 +323,12 @@ funzione della licenza) apre lo schermo del player nel browser, con mouse e tast
     dipendenza del .deb (e nello snap). Con Wayland vede solo le finestre X11.
   - Il player dice a Onda se può farlo (capacità `remote` nell'hello).
 - **Collegamento:** il player apre lui una WebSocket verso Onda (`<onda>/api/player/remote/<sessione>`) con chiave
-  hardware, segreto e gettone della sessione; quando la console arriva riceve `{"type": "open"}`, si collega al server
+  hardware, segreto e gettone della sessione; quando Onda Admin arriva riceve `{"type": "open"}`, si collega al server
   VNC locale e porta i byte nei due sensi. Nessuna porta aperta nella sede.
-- **Fine:** la console chiude, Onda manda `stop`, durata massima (60 minuti) o chiusura del player: il server VNC si
+- **Fine:** Onda Admin chiude, Onda manda `stop`, durata massima (60 minuti) o chiusura del player: il server VNC si
   ferma. Registro: righe `[ONDA] Controllo remoto: …`.
 - **Prova automatica (Linux):** nel repository di Onda, `sh tests/e2e/run.sh remote-player` compila questo modulo e lo
-  prova con x11vnc su uno schermo virtuale e la pagina della console (noVNC) in Chromium.
+  prova con x11vnc su uno schermo virtuale e la pagina di Onda Admin (noVNC) in Chromium.
 
 ## Scanner e scheda prodotto (dalla 4.0.13-onda.23)
 
@@ -380,7 +380,7 @@ tocchi, conto alla rovescia, invito); il player la riceve con il contatto period
   chiude subito la navigazione; fuori orario non si apre.
 - **Uso:** quante navigazioni e quanto sono durate vanno a Onda nel contatto successivo (scheda dello schermo).
 - **Decisioni** in `onda-touch.js`, copia **identica** di `backend/app/static/js/onda-touch.js` di Onda (lo stesso
-  codice del client web): quando cambia in Onda va ricopiato qui.
+  codice di Onda Player Web): quando cambia in Onda va ricopiato qui.
 - **Prova:** `sh scripts/test-touch.sh` (Electron vero, siti https finti); in CI `.github/workflows/onda-test.yml`.
   Electron 43 vuole un processore con AVX: sulla VM di collaudo non parte.
 - **Zone tocco (dalla 4.0.13-onda.26, con Onda 0.53.0):** fino a 6 rettangoli dello schermo con un nome (scheda

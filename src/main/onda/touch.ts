@@ -5,7 +5,7 @@
  * Configurazione dello schermo da Onda (scheda dello schermo › Schermo touch, arriva con il contatto in
  * provision.ts e resta in onda.json): pagine, domini ammessi, secondi senza tocchi, conto alla rovescia, invito.
  * Decisioni (domini ammessi, inattività, conto alla rovescia) in onda-touch.js, copia IDENTICA di
- * backend/app/static/js/onda-touch.js di Onda (lo stesso codice del client web).
+ * backend/app/static/js/onda-touch.js di Onda (lo stesso codice di Onda Player Web).
  *
  * Due viste sopra la finestra del player:
  * - "chrome" (pagina locale trasparente): in attesa copre tutto lo schermo con l'invito e prende il primo tocco

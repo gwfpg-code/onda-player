@@ -34,8 +34,8 @@ for f in $T/etc/apt/sources.list $T/etc/apt/sources.list.d/*.list; do
 done
 in-target sh -c "$APT update </dev/null" || echo "apt update non riuscito"
 
-# ---------------------------------------------------------------- Onda Player, o il client web senza AVX
-# Onda Player (Electron) vuole una CPU con AVX. Senza (Celeron J3455, J4125, N5105…) il mini PC apre il client web
+# ---------------------------------------------------------------- Onda Player, o Onda Player Web senza AVX
+# Onda Player (Electron) vuole una CPU con AVX. Senza (Celeron J3455, J4125, N5105…) il mini PC apre Onda Player Web
 # di Onda in Firefox a tutto schermo: niente spegnimento vero del monitor, VNC e riavvio da Onda.
 if grep -qw avx /proc/cpuinfo; then MODE=player; else MODE=web; fi
 printf 'MODE=%s\nURL=%s\n' "$MODE" "$url" > $T/etc/onda-kiosk.conf

@@ -4,7 +4,7 @@
  * Il player apre una WebSocket verso Onda (<onda>/api/player/ws, protocollo onda-ws-1 descritto in
  * onda/backend/app/events/devices.py): nessuna porta aperta sul dispositivo. Onda manda il pacchetto regole
  * (onda-rules-1) e gli eventi di questo schermo; la decisione (regola, pausa, priorità, durata, ripetizione)
- * la prende onda-reactions.js, lo stesso file dell'anteprima del pannello, copiato identico da Onda.
+ * la prende onda-reactions.js, lo stesso file dell'anteprima di Onda Console, copiato identico da Onda.
  *
  * Reazione "tutto schermo": il layout del loop pubblicato da Onda ha una zona trasparente sopra il loop, il
  * cassetto con i contenuti e un'azione per contenuto con il codice trigger (campo "trigger" del pacchetto).
@@ -17,7 +17,7 @@
  * Onda 0.18.0; con quelli precedenti il codice non trova l'azione e il contenuto arriva alla sua fine).
  * Contenuto obbligatorio della Direzione: Onda manda nel pacchetto i widget del loop (loop.mandatory_widgets); il
  * renderer segnala ogni widgetStart/widgetEnd (IPC onda-widget) e l'esecutore fa aspettare le reazioni che non
- * possono interromperlo (interrupt_mandatory), come nell'anteprima del pannello.
+ * possono interromperlo (interrupt_mandatory), come nell'anteprima di Onda Console.
  *
  * Misura dei tempi: per ogni reazione partita da un evento il player riferisce a Onda (messaggio "timing") quanto è
  * passato dalla ricezione dell'evento all'attivazione del codice trigger e alla partenza del contenuto sullo schermo
@@ -450,11 +450,11 @@ function connect() {
         rttMs = recvAt - msg.t;                 // Onda >= 0.26.0 ripete t
       }
     } else if (msg.type === 'remote') {
-      handleRemote(msg);                       // controllo remoto dalla console di Onda
+      handleRemote(msg);                       // controllo remoto da Onda Admin
     } else if (msg.type === 'identify') {
-      handleCommand(msg);                      // «Identifica» dal pannello di Onda
+      handleCommand(msg);                      // «Identifica» da Onda Console
     } else if (msg.type === 'config') {
-      // impostazioni cambiate nel pannello di Onda: le rileggo subito invece di aspettare il controllo periodico
+      // impostazioni cambiate in Onda Console: le rileggo subito invece di aspettare il controllo periodico
       console.log('[ONDA] Impostazioni cambiate in Onda: le rileggo');
       void hello();
     }

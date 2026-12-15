@@ -1,5 +1,5 @@
 /*
- * Onda Player - «Identifica» dal pannello di Onda (AGPLv3, come il progetto originale).
+ * Onda Player - «Identifica» da Onda Console (AGPLv3, come il progetto originale).
  * Pagina con il nome dello schermo e la sede, mostrata su ogni monitor. Modulo puro (niente Electron): si prova con node.
  */
 

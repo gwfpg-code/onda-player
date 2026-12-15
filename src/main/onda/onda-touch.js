@@ -1,7 +1,7 @@
 /*
  * Onda – schermi touch: navigazione di pagine web dallo schermo, poi ritorno ai contenuti.
  *
- * Unico codice per il client web (play.js) e Onda Player, che ne tiene una copia IDENTICA in
+ * Unico codice per Onda Player Web (play.js) e Onda Player, che ne tiene una copia IDENTICA in
  * src/main/onda/onda-touch.js (come onda-scanner.js): quando cambia qui va ricopiato là. Prove:
  * tests/js/onda-touch.test.cjs. touch.py di Onda (Python) controlla la configurazione con le stesse regole.
  *

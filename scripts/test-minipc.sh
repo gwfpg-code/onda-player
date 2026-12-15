@@ -4,7 +4,7 @@
 #   [CPU=Nehalem] sh scripts/test-minipc.sh <immagine.iso> <cartella dei risultati>
 #
 # Con CPU=host (di serie) la VM ha AVX e il mini PC usa Onda Player; con una CPU senza AVX (Nehalem, come i
-# Celeron J3455/J4125) usa il client web di Onda in Firefox.
+# Celeron J3455/J4125) usa Onda Player Web in Firefox.
 # 1. scrive nell'immagine l'indirizzo di un finto Onda (10.0.2.2:8765 = questa macchina vista dalla VM) e una chiave;
 # 2. installa: menu di avvio con INVIO, installazione automatica (serve Internet), spegnimento;
 # 3. controlla il disco installato (registro di setup, configurazione del player, utente, firewall);
