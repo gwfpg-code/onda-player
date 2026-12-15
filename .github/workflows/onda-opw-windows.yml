@@ -1,0 +1,53 @@
+name: 'Onda Player Web per Windows'
+
+# Prova dello script che Onda dà in "Aggiungi schermo › Onda Player Web › per Windows" (copia in test/opw, generata
+# da backend/app/data/opw-windows.cmd di Onda con l'indirizzo di un finto Onda): Edge a tutto schermo sulla pagina
+# /play/, avvio con Windows, riapertura se si chiude, "/togli".
+on:
+  workflow_dispatch:
+  push:
+    paths: ['test/opw/**', '.github/workflows/onda-opw-windows.yml']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Finto Onda e script
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force risultati | Out-Null
+          Start-Process python -ArgumentList 'scripts/fake-onda.py', '8765', "$pwd\risultati\richieste.log" -WindowStyle Hidden
+          Start-Sleep 2
+          cmd /c "test\opw\opw-windows.cmd < NUL" | Tee-Object risultati\script.txt
+          Start-Sleep 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\risultati\schermo.png")
+      - name: Controlli
+        shell: pwsh
+        run: |
+          $fail = 0
+          function Check($name, $ok) { if ($ok) { "ok   $name" } else { "NO   $name"; $script:fail = 1 } }
+          $edge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*OndaPlayerWeb*' }
+          Check 'Edge aperto con il profilo di Onda' ($edge.Count -gt 0)
+          Check 'a tutto schermo sulla pagina /play/' (($edge | Where-Object { $_.CommandLine -like '*--app="http://127.0.0.1:8765/play/"*' -and $_.CommandLine -like '*--start-fullscreen*' }).Count -gt 0)
+          Check 'pagina chiesta a Onda' (Select-String -Path risultati\richieste.log -Pattern 'GET /play/' -Quiet)
+          $vbs = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\Onda Player Web.vbs"
+          Check 'avvio con Windows' (Test-Path $vbs)
+          # chiuso a mano: riparte
+          $edge | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 15
+          Check 'riaperto dopo la chiusura' ((Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*OndaPlayerWeb*' }).Count -gt 0)
+          cmd /c "test\opw\opw-windows.cmd /togli < NUL" | Out-Null
+          Start-Sleep 5
+          Check 'tolto: niente avvio con Windows' (-not (Test-Path $vbs))
+          Check 'tolto: Edge chiuso' ((Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*OndaPlayerWeb*' }).Count -eq 0)
+          Get-Content risultati\richieste.log
+          if ($fail) { throw 'Controlli non superati' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: opw-windows, path: risultati }
