@@ -1,0 +1,101 @@
+name: 'Onda Player - CPU senza AVX'
+
+# Onda Player su una CPU senza AVX, emulata con Intel SDE: Goldmont (-glm) è la famiglia della Celeron N3350/J3455.
+# SDE ferma il programma alla prima istruzione che quella CPU non ha ("SDE-ERROR ... not valid for specified chip").
+# --single-process: renderer e GPU nello stesso processo, così SDE controlla anche quel codice.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release da provare'
+        required: false
+        default: 'v4.0.13-onda.27'
+  push:
+    paths: ['.github/workflows/onda-noavx.yml']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || 'v4.0.13-onda.27' }}
+    steps:
+      - uses: petarpetrovt/setup-sde@v2.4
+        id: sde
+      - name: Installa Onda Player
+        shell: pwsh
+        run: |
+          gh release download $env:TAG -R ${{ github.repository }} --pattern '*.msi' --dir msi
+          $msi = (Get-ChildItem msi -Filter *.msi)[0].FullName
+          Start-Process msiexec.exe -Wait -ArgumentList '/i', $msi, '/qn', '/l*v', "$pwd\install.log"
+          $exe = Get-ChildItem 'C:\Program Files', 'C:\Program Files (x86)', "$env:LOCALAPPDATA" -Recurse -Filter onda-player.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'onda-player.exe non trovato' }
+          "EXE=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
+          Get-Process onda-player -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Onda Player con CPU Goldmont (N3350) emulata
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force risultati | Out-Null
+          $sde = Join-Path '${{ steps.sde.outputs.sde-path }}' 'sde.exe'
+          $p = Start-Process $sde -PassThru -RedirectStandardOutput risultati\sde-out.txt -RedirectStandardError risultati\sde-err.txt `
+                 -ArgumentList '-glm', '--', "`"$env:EXE`"", '--single-process', '--no-sandbox'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("risultati\$name.png")
+          }
+          foreach ($t in 1..10) {
+            Start-Sleep 60
+            Shot "minuto-$t"
+            if ($p.HasExited) { "SDE uscito con codice $($p.ExitCode) dopo $t minuti"; break }
+          }
+          $alive = -not $p.HasExited
+          Get-Process | Where-Object { $_.Name -match 'sde|pin|onda' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 3
+          "--- stdout"; Get-Content risultati\sde-out.txt -Tail 40
+          "--- stderr"; Get-Content risultati\sde-err.txt -Tail 40
+          $bad = Select-String -Path risultati\sde-*.txt -Pattern 'SDE-ERROR|not valid for specified chip' -Quiet
+          if ($bad) { throw 'Istruzione non disponibile sulla CPU Goldmont: vedi sopra' }
+          if (-not $alive) { throw 'Onda Player si è chiuso prima di 10 minuti' }
+          'Onda Player in esecuzione per 10 minuti sulla CPU Goldmont emulata'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: noavx-windows, path: risultati }
+
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || 'v4.0.13-onda.27' }}
+    steps:
+      - uses: petarpetrovt/setup-sde@v2.4
+        id: sde
+      - name: Installa Onda Player
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick x11-apps
+          gh release download "$TAG" -R ${{ github.repository }} --pattern '*.deb' --dir deb
+          sudo apt-get install -y -qq ./deb/*.deb
+      - name: Onda Player con CPU Goldmont (N3350) emulata
+        run: |
+          mkdir -p risultati
+          Xvfb :9 -screen 0 1280x800x24 & sleep 2
+          DISPLAY=:9 "${{ steps.sde.outputs.sde-path }}/sde64" -glm -- /usr/lib/onda-player/onda-player --single-process --no-sandbox \
+            > risultati/sde-out.txt 2>&1 &
+          P=$!
+          for t in 1 2 3 4 5 6 7 8; do
+            sleep 60; DISPLAY=:9 xwd -root -silent | convert xwd:- risultati/minuto-$t.png
+            kill -0 $P 2>/dev/null || { echo "uscito dopo $t minuti"; break; }
+          done
+          alive=0; kill -0 $P 2>/dev/null && alive=1
+          pkill -f onda-player || true; pkill -f sde || true
+          tail -40 risultati/sde-out.txt
+          if grep -qE 'SDE-ERROR|not valid for specified chip' risultati/sde-out.txt; then echo "Istruzione non disponibile"; exit 1; fi
+          [ $alive = 1 ] || { echo "Onda Player si è chiuso"; exit 1; }
+          echo "Onda Player in esecuzione per 8 minuti sulla CPU Goldmont emulata"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: noavx-linux, path: risultati }
