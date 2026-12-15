@@ -280,6 +280,16 @@ Prova automatica: workflow "Onda Player - PC dedicato su Windows" (Windows vero 
 dall'utente creato al ritorno indietro con `-Togli`. BitLocker non si attiva da qui: chiede TPM e la custodia della
 chiave di ripristino (da fare a mano, `manage-bde -on C:` con la chiave salvata fuori dal PC).
 
+## Cambio di motore quando il cliente cambia istanza (dalla 4.0.13-onda.29)
+
+Quando un cliente passa da un'istanza condivisa a una dedicata (Onda 0.74.0, `cliente-esporta`/`cliente-importa`),
+l'istanza nuova ha un motore suo. Nell'hello Onda manda allora `cms_move: true` con indirizzo e chiave del motore nuovo:
+se sono diversi da quelli in uso, il player usa il trasferimento di Xibo (`src/main/cms/transferCms.ts`, lo stesso del
+comando «cambia CMS»): manda gli ultimi registri e riproduzioni al motore vecchio, svuota la libreria, si registra nel
+motore nuovo e riprende anche dopo un riavvio. Onda ricollega il display allo stesso schermo (come «Sostituisci il
+dispositivo»), senza codici da scrivere. Senza `cms_move` un indirizzo del motore diverso non sposta mai il player.
+Da provare con un player vero.
+
 ## Server locale (porta 9696)
 
 Il player serve layout, contenuti e pacchetti HTML al proprio renderer su `http://localhost:9696`. Nel player Xibo

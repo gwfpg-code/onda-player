@@ -2080,7 +2080,17 @@ app.whenReady().then(() => {
         }
       },
       startup: () => ({ autostart: playerOpts().autostart, registered: autostartRegistered(),
-        restarts: recentRestarts(), last_reboot: lastReboot() }) });
+        restarts: recentRestarts(), last_reboot: lastReboot() }),
+      // cliente spostato su un'altra istanza di Onda: stesso trasferimento del comando "cambia CMS" di Xibo
+      cms: () => ({ url: `${config.cmsUrl || ''}`, key: `${config.cmsKey || ''}` }),
+      moveCms: async (url, key) => {
+        if (!xmds || !manager || !mainWindow || mainWindow.isDestroyed()) {
+          await config.setPendingCmsTransfer({ cmsUrl: url, cmsKey: key, requestedAt: new Date().toISOString() });
+          return;                              // il player non è ancora partito: lo riprende all'avvio
+        }
+        await performCmsTransfer(url, key, { config, xmds, manager, mainWindow, db, popStats,
+          setPendingScheduleRefresh: (value) => { pendingScheduleRefresh = value; } });
+      } });
     guardWindow(mainWindow);
     // Onda: eventi e reazioni (WebSocket verso Onda, codici trigger del layout del loop)
     initEvents((code) => handleTrigger(code));

@@ -49,6 +49,11 @@ let allowQuit = false;
 let onDisplayChange: (() => void) | null = null;
 let onOptsChange: ((o: PlayerOpts) => void) | null = null;
 let startupInfo: () => any = () => ({});
+// cliente spostato su un'altra istanza di Onda (cms_move): indirizzo e chiave del motore attuali e trasferimento
+let currentCms: () => { url: string; key: string } = () => ({ url: '', key: '' });
+let moveCms: ((url: string, key: string) => Promise<void>) | null = null;
+let cmsMoving = false;
+const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/, '').toLowerCase() === b.trim().replace(/\/+$/, '').toLowerCase();
 
 const settingsFile = () => join(dataDir(), 'onda.json');
 const identityFile = () => join(dataDir(), 'onda', 'identity.json');
@@ -251,6 +256,19 @@ export async function hello(): Promise<any> {
       if (`${before.display || ''}` !== `${c.display || ''}` && onDisplayChange) {
         onDisplayChange();
       }
+      // il cliente è passato a un'altra istanza di Onda (app/tenant_move.py): il motore cambia. Solo con il segnale
+      // esplicito cms_move, mai per un indirizzo del motore diverso da solo (una configurazione sbagliata non deve
+      // spostare i player). Il trasferimento è quello di Xibo: svuota la libreria, si registra nel motore nuovo e
+      // riprende anche dopo un riavvio; Onda ricollega il display allo stesso schermo.
+      if (c.cms_move && c.cms_url && c.cms_key && moveCms && !cmsMoving) {
+        const cur = currentCms();
+        if (!sameUrl(cur.url, c.cms_url) || cur.key !== c.cms_key) {
+          cmsMoving = true;
+          console.log(`[ONDA] Cambio di motore chiesto da Onda: ${cur.url} → ${c.cms_url}`);
+          void moveCms(c.cms_url, c.cms_key).catch((e) => console.error('[ONDA] Cambio di motore non riuscito', e))
+            .finally(() => { cmsMoving = false; });
+        }
+      }
       if (c.update) {
         // in sottofondo: il download può durare minuti
         void handleOffer(base, { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secret() }, c.update);
@@ -388,8 +406,11 @@ onFileServerChange(() => {
 });
 
 export function initOnda(opts: { hardwareKey: string; configured: boolean; reapplyDisplay: () => void;
-  applyOpts: (o: PlayerOpts) => void; startup: () => any }) {
+  applyOpts: (o: PlayerOpts) => void; startup: () => any; cms?: () => { url: string; key: string };
+  moveCms?: (url: string, key: string) => Promise<void> }) {
   hardwareKey = opts.hardwareKey;
+  if (opts.cms) currentCms = opts.cms;
+  if (opts.moveCms) moveCms = opts.moveCms;
   onDisplayChange = opts.reapplyDisplay;
   onOptsChange = opts.applyOpts;
   startupInfo = opts.startup;
