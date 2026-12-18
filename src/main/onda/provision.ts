@@ -219,7 +219,7 @@ export async function hello(): Promise<any> {
         hardware_key: hardwareKey, secret: secret(), platform: process.platform,
         version: app.getVersion().includes('onda') ? app.getVersion() : `${app.getVersion()}-onda`, hostname: hostname(), displays,
         capabilities: [...(supported() ? ['monitor_power', 'power_override'] : []), ...(hasUpdater() ? ['auto_update'] : []),
-          ...(remoteAvailable() ? ['remote'] : []), 'identify'], monitor: lastPower,
+          ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot'], monitor: lastPower,
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch, security: securityReport(),

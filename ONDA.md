@@ -280,6 +280,15 @@ Prova automatica: workflow "Onda Player - PC dedicato su Windows" (Windows vero 
 dall'utente creato al ritorno indietro con `-Togli`. BitLocker non si attiva da qui: chiede TPM e la custodia della
 chiave di ripristino (da fare a mano, `manage-bde -on C:` con la chiave salvata fuori dal PC).
 
+## «Riavvia» da Onda (dalla 4.0.13-onda.30)
+
+«Riavvia» di Onda Console arriva al player come comando del motore con codice `reboot` (Onda lo crea nel motore dalla
+0.81.1, con la stringa `refresh`). Fino alla onda.29 il player eseguiva la stringa e si limitava a ricaricare la
+finestra; dalla onda.30 riconosce il codice e **riavvia l'applicazione** (`relaunchPlayer`, lo stesso del watchdog).
+I riavvii contano insieme a quelli per i blocchi: dopo 5 in 10 minuti, con l'impostazione «riavvia il PC» accesa, si
+riavvia il computer (al massimo una volta all'ora). Il player dichiara la capacità `reboot` nell'hello, così Onda dice
+quale dei due succede.
+
 ## Cambio di motore quando il cliente cambia istanza (dalla 4.0.13-onda.29)
 
 Quando un cliente passa da un'istanza condivisa a una dedicata (Onda 0.74.0, `cliente-esporta`/`cliente-importa`),

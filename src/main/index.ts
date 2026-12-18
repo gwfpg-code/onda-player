@@ -528,12 +528,26 @@ ipcMain.handle('execute-xlr-event', async (_event, { eventName, payload }: { eve
     }
   } else if (eventName === 'commandCodeReceived') {
     // Handle command code received event
-    await commandManager.executeCommandByCode(payload.commandCode);
+    await runCommandCode(payload.commandCode);
   } else if (eventName === 'commandStringReceived') {
     // Handle command string received event
     await commandManager.executeCommandByString(payload.commandString);
   }
 });
+
+/**
+ * Onda: comando del motore per codice. «Riavvia» di Onda arriva come codice "reboot" (Onda 0.81.1 lo crea nel motore
+ * con la stringa "refresh", che i player fino alla onda.29 eseguono ricaricando la finestra): dalla onda.30 il player
+ * si riavvia davvero, con lo stesso watchdog dei blocchi. Più riavvii ravvicinati contano come quelli dei blocchi:
+ * dopo 5 in 10 minuti, se l'impostazione «riavvia il PC» lo consente, si riavvia il computer (al massimo una volta all'ora).
+ */
+async function runCommandCode(commandCode: string): Promise<void> {
+  if (commandCode === 'reboot') {
+    relaunchPlayer('Riavvio chiesto da Onda («Riavvia»)');
+    return;
+  }
+  await commandManager.executeCommandByCode(commandCode);
+}
 
 // Collects all status-window data and pushes the rendered HTML to the renderer.
 // Called both by the 5-second interval (while visible) and immediately when the
@@ -996,7 +1010,7 @@ const handleTrigger = async function (triggerCode: string, widgetId?: string) {
   if (match.actionType === 'navLayout') {
     mainWindow.webContents.send('navigate-to-layout-code', match.layoutCode);
   } else if (match.actionType === 'command') {
-    await commandManager.executeCommandByCode(match.commandCode);
+    await runCommandCode(match.commandCode);
   } else {
     console.warn('[MAIN::handleTrigger] > Unsupported scheduled actionType', {
       actionType: match.actionType,
@@ -1050,7 +1064,7 @@ const initXmrEventHandlers = async function () {
    */
   xmr.on('commandCodeReceived', async (commandCode) => {
     console.log('[Xmr::commandCodeReceived] - Received a new command', commandCode);
-    await commandManager.executeCommandByCode(commandCode);
+    await runCommandCode(commandCode);
   });
 
   /**
