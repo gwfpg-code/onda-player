@@ -87,7 +87,20 @@ function apply(animate: boolean) {
   const D = lib();
   const st = lastState || D.state(conf.zones, new Date(), panel?.opened || {});
   const main = conf.zones.find((z) => z.kind === 'main');
-  for (const [z, el] of regions()) {
+  const found = regions();
+  if (conf.zones.some((z) => z.interactive)) {
+    // tocchi solo alle regioni da toccare: le altre (loop, zone a tempo, zone trasparenti delle reazioni sopra tutto,
+    // con z-index 10 e 11) li lascerebbero cadere sul loro contenitore e la Pulsantiera sotto non li riceverebbe
+    const touchable = new Set(found.filter(([z]) => z.interactive).map(([, el]) => el));
+    const boxes = new Set(found.map(([, el]) => el.parentElement).filter((b): b is HTMLElement => !!b));
+    boxes.forEach((box) => box.querySelectorAll<HTMLElement>(':scope > [id^="R-"]').forEach((r) => {
+      const want = touchable.has(r) ? '' : 'none';
+      if (r.style.pointerEvents !== want) {
+        r.style.pointerEvents = want;
+      }
+    }));
+  }
+  for (const [z, el] of found) {
     const fresh = el.dataset.ondaZone !== z.id;
     el.dataset.ondaZone = z.id;
     if (z.interactive) {
@@ -115,7 +128,7 @@ function apply(animate: boolean) {
       el.appendChild(closeButton(z.id));
     }
     setStyle(el, vis ? '' : (h.transform === 'none' ? '' : h.transform), vis ? '1' : String(h.opacity), animate && !fresh);
-    el.style.pointerEvents = vis ? '' : 'none';           // nascosta (anche trasparente): non prende i tocchi
+    el.style.pointerEvents = vis && z.interactive ? '' : 'none';   // nascosta (anche trasparente): niente tocchi
   }
 }
 
