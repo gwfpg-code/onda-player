@@ -37,6 +37,7 @@ import { DataConnectorManager } from './dataConnector/dataConnectorManager';
 // layouts/resources) and the data connector manager (for connector scripts) so
 // the two can never drift apart.
 import { initQueueDuck } from './onda/duck';
+import { initDirector } from './onda/director';
 
 const APP_HOST = 'http://localhost:9696/files/';
 
@@ -772,6 +773,7 @@ window.playerAPI.onUpdateMouseEnabled((enabled) => {
 
 const init = async () => {
   initQueueDuck();            // Onda: audio dei contenuti più basso durante le chiamate della coda
+  initDirector();             // Onda: zone a comparsa delle composizioni
   const config = await window.apiHandler.loadConfig();
   console.debug('[RENDERER] init > config', config);
   window.config = config;

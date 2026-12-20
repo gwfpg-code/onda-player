@@ -39,7 +39,7 @@ const OPTS_DEFAULT: PlayerOpts = { autostart: true, window: 'fullscreen', on_top
 
 type OndaSettings = {
   onda_url?: string; display?: string | number; splash?: 'onda' | 'client' | 'black'; pin_hash?: string;
-  tenant?: string; hours?: any; player_opts?: PlayerOpts; touch?: any;
+  tenant?: string; hours?: any; player_opts?: PlayerOpts; touch?: any; composition?: any;
   forced_off?: { until: string | null } | null;   // spento a mano da Onda Console (comando «Spegni»)
 };
 
@@ -220,7 +220,7 @@ export async function hello(): Promise<any> {
         hardware_key: hardwareKey, secret: secret(), platform: process.platform,
         version: app.getVersion().includes('onda') ? app.getVersion() : `${app.getVersion()}-onda`, hostname: hostname(), displays,
         capabilities: [...(supported() ? ['monitor_power', 'power_override'] : []), ...(hasUpdater() ? ['auto_update'] : []),
-          ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot'], monitor: lastPower,
+          ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot', 'director'], monitor: lastPower,
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch, security: securityReport(), queue_server: queueReport(),
@@ -244,7 +244,8 @@ export async function hello(): Promise<any> {
       const before = readSettings();
       const c = body.config;
       writeSettings({ display: c.display || '', splash: c.splash || 'onda', pin_hash: c.pin_hash || '', tenant: c.tenant || '',
-        hours: normalize(c.hours), forced_off: c.hours?.forced_off ?? null, touch: c.touch ?? null });
+        hours: normalize(c.hours), forced_off: c.hours?.forced_off ?? null, touch: c.touch ?? null,
+        composition: c.composition ?? null });
       void applyHours();
       applyTouchConfig();
       const theirs = c.player_opts;
@@ -454,6 +455,8 @@ export function initOnda(opts: { hardwareKey: string; configured: boolean; reapp
   });
   ipcMain.handle('onda-check-pin', (_e, pin: string) => checkPin(pin));
   ipcMain.handle('onda-pin-required', () => pinRequired());
+  // zone a comparsa delle composizioni (Onda 0.102.0): le esegue il regista nel renderer (onda/director.ts)
+  ipcMain.handle('onda-composition', () => readSettings().composition ?? null);
   ipcMain.handle('onda-identify', () => identify());
   ipcMain.handle('onda-quit', (_e, pin: string) => {
     if (!checkPin(pin)) {

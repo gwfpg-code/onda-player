@@ -150,4 +150,6 @@ contextBridge.exposeInMainWorld('ondaAPI', {
   // avvio automatico, finestra, primo piano, riavvio del computer
   getOpts: () => ipcRenderer.invoke('onda-opts-get'),
   setOpts: (pin: string, opts: any) => ipcRenderer.invoke('onda-opts-set', pin, opts),
+  // zone a comparsa delle composizioni (regista, onda/director.ts)
+  composition: () => ipcRenderer.invoke('onda-composition'),
 });

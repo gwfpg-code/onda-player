@@ -283,6 +283,18 @@ Prova automatica: workflow "Onda Player - PC dedicato su Windows" (Windows vero 
 dall'utente creato al ritorno indietro con `-Togli`. BitLocker non si attiva da qui: chiede TPM e la custodia della
 chiave di ripristino (da fare a mano, `manage-bde -on C:` con la chiave salvata fuori dal PC).
 
+## Zone a comparsa delle composizioni (dalla 4.0.13-onda.33, con Onda 0.102.0)
+
+Una composizione di Onda può avere zone «a comparsa» (ogni N minuti per M secondi, con animazione, rimpicciolendo la
+principale o sovrapponendosi). Il player si dichiara a Onda con la capability `director`; solo allora Onda pubblica
+anche le regioni delle zone a comparsa (sugli altri player resterebbero sempre visibili) e manda nella configurazione
+(`composition`: zone con rettangolo, comportamento e z-index della regione) la descrizione delle zone. Il regista
+`src/renderer/src/onda/director.ts` riconosce le regioni del layout in onda da z-index e rettangolo (anche subito
+dopo una nuova pubblicazione, prima che arrivi la configurazione) e le anima con trasformazioni CSS: nessun
+ridimensionamento vero dei video. Le decisioni (quando, dove) sono in `onda-director.js`, copia **identica** di
+`backend/app/static/js/onda-director.js` di Onda (stesso codice di Onda Player Web). Registro: «[ONDA] Composizione: N
+zone».
+
 ## Pagine web esterne isolate (dalla 4.0.13-onda.32)
 
 Fino alla onda.31 la finestra del player aveva `webSecurity: false` (come nel player di Xibo) e il server interno
