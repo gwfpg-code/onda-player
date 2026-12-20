@@ -21,6 +21,7 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Schermo touch: pagine web da navigare dallo schermo, conto alla rovescia e ritorno ai contenuti | `src/main/onda/touch.ts`, `src/main/onda/onda-touch.js` (copia di Onda), `test/onda/touch-harness.cjs`, `scripts/test-touch.sh` |
 | Server della coda della sede (porta 9710): il programma (privato, onda-coda) lo manda Onda solo al player scelto; il player controlla l'impronta, lo avvia come processo figlio (utilityProcess, Node di Electron con node:sqlite), lo riavvia, riparte senza rete; firewall 9710 solo dalla rete locale | `src/main/onda/queue.ts`, `src/main/onda/provision.ts`, `installer/updater/onda-update.ps1`, `installer/updater/onda-kiosk.ps1`, `os/minipc/onda/kiosk/nftables.conf` |
 | Pagine web esterne nei contenuti isolate: webSecurity acceso, CORS del server interno solo per le pagine del player, richieste dei siti esterni verso il server interno, le porte locali e (da un sito pubblico) la rete della sede bloccate | `src/main/onda/webguard.ts`, `src/main/express.ts`, `src/main/index.ts` |
+| Audio dei contenuti abbassato durante le chiamate della coda (messaggio dal monitor di sala, al massimo 20 s) | `src/renderer/src/onda/duck.ts` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda

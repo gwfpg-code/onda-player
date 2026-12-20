@@ -36,6 +36,8 @@ import { DataConnectorManager } from './dataConnector/dataConnectorManager';
 // Base URL the local file server serves cached files from. Shared by XLR (for
 // layouts/resources) and the data connector manager (for connector scripts) so
 // the two can never drift apart.
+import { initQueueDuck } from './onda/duck';
+
 const APP_HOST = 'http://localhost:9696/files/';
 
 let xlr: IXlr;
@@ -769,6 +771,7 @@ window.playerAPI.onUpdateMouseEnabled((enabled) => {
 });
 
 const init = async () => {
+  initQueueDuck();            // Onda: audio dei contenuti più basso durante le chiamate della coda
   const config = await window.apiHandler.loadConfig();
   console.debug('[RENDERER] init > config', config);
   window.config = config;
