@@ -106,7 +106,7 @@ function apply(animate: boolean) {
       setStyle(el, css, '', animate && !fresh);
       continue;
     }
-    if (D.show(z).mode !== 'timed') {
+    if (D.show(z).mode === 'always') {
       continue;
     }
     const vis = st.zones[z.id]?.visible;
@@ -115,6 +115,7 @@ function apply(animate: boolean) {
       el.appendChild(closeButton(z.id));
     }
     setStyle(el, vis ? '' : (h.transform === 'none' ? '' : h.transform), vis ? '1' : String(h.opacity), animate && !fresh);
+    el.style.pointerEvents = vis ? '' : 'none';           // nascosta (anche trasparente): non prende i tocchi
   }
 }
 
