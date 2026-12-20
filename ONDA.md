@@ -20,6 +20,7 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Scanner di codici a barre USB e scheda prodotto dal catalogo in cache (incrementale, impostazioni dello scanner da Onda) | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
 | Schermo touch: pagine web da navigare dallo schermo, conto alla rovescia e ritorno ai contenuti | `src/main/onda/touch.ts`, `src/main/onda/onda-touch.js` (copia di Onda), `test/onda/touch-harness.cjs`, `scripts/test-touch.sh` |
 | Server della coda della sede (porta 9710): il programma (privato, onda-coda) lo manda Onda solo al player scelto; il player controlla l'impronta, lo avvia come processo figlio (utilityProcess, Node di Electron con node:sqlite), lo riavvia, riparte senza rete; firewall 9710 solo dalla rete locale | `src/main/onda/queue.ts`, `src/main/onda/provision.ts`, `installer/updater/onda-update.ps1`, `installer/updater/onda-kiosk.ps1`, `os/minipc/onda/kiosk/nftables.conf` |
+| Pagine web esterne nei contenuti isolate: webSecurity acceso, CORS del server interno solo per le pagine del player, richieste dei siti esterni verso il server interno, le porte locali e (da un sito pubblico) la rete della sede bloccate | `src/main/onda/webguard.ts`, `src/main/express.ts`, `src/main/index.ts` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda
@@ -280,6 +281,29 @@ amministratore. Il player lo manda a Onda nell'hello (solo i campi previsti); On
 Prova automatica: workflow "Onda Player - PC dedicato su Windows" (Windows vero su GitHub, player finto): 21 controlli,
 dall'utente creato al ritorno indietro con `-Togli`. BitLocker non si attiva da qui: chiede TPM e la custodia della
 chiave di ripristino (da fare a mano, `manage-bde -on C:` con la chiave salvata fuori dal PC).
+
+## Pagine web esterne isolate (dalla 4.0.13-onda.32)
+
+Fino alla onda.31 la finestra del player aveva `webSecurity: false` (come nel player di Xibo) e il server interno
+(porta 9696) rispondeva con `Access-Control-Allow-Origin: *`. Una pagina di un sito esterno mostrata in un widget
+poteva quindi leggere `http://localhost:9696/info` (chiave hardware, posizione), chiamare `/trigger` e
+`/duration/*` (cambiare quello che va in onda) e leggere i servizi http della rete della sede (router, stampanti).
+Provato il 20 dicembre 2026 in Electron 43 con una pagina ostile in un iframe: prima leggeva `/info` e mandava il
+trigger, adesso no. Dalla onda.32:
+
+1. `webSecurity: true` nella finestra del player;
+2. CORS del server interno solo per le pagine del player (`file://`, che si presenta come `null`, e
+   `http://localhost:9696`, `127.0.0.1`, `[::1]`);
+3. `onda/webguard.ts` (`webRequest.onBeforeRequest`): una richiesta che parte da un frame di un sito esterno verso
+   localhost / 127.x / ::1 (qualsiasi porta) si blocca; da un sito pubblico verso un indirizzo della rete della sede
+   (10.x, 172.16-31.x, 192.168.x, 169.254.x, 100.64/10, fc00::/7, fe80::/10, nomi senza dominio o .local/.lan) pure.
+   Una pagina della rete della sede (es. il monitor della coda `http://192.168.1.20:9710/sala`) chiama la rete
+   della sede senza problemi. Registro: `[ONDA] Pagina esterna: richiesta bloccata (…): sito → destinazione`.
+
+Provato con il loop della demo (app di Onda: QR, orari, meteo con i dati del giorno, testi; immagini e promo
+verticale): tutto si vede, nessun errore. Limiti noti: i data connector di Xibo che chiamano API esterne senza CORS
+non funzionano più (Onda non li usa); i widget «Embedded» con i display tags non ricevono `xiboIC.set` dalla pagina
+del player (stessa ragione, Onda non li usa).
 
 ## Server della coda della sede (dalla 4.0.13-onda.31)
 

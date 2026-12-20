@@ -20,6 +20,7 @@
  */
 const fs = require('fs/promises');
 const { readFileSync } = require('fs');
+import { installWebGuard } from './onda/webguard';
 import { createHash } from 'crypto';
 import { installExtension, JQUERY_DEBUGGER } from 'electron-devtools-installer';
 import { app, WebContentsView, BrowserWindow, ipcMain, session, screen } from 'electron';
@@ -911,7 +912,9 @@ const createWindow = async () => {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
-      webSecurity: false,
+      // Onda (4.0.13-onda.32): acceso. Spento (come nel player di Xibo) una pagina esterna in un widget poteva leggere
+      // la pagina del player e i servizi della rete della sede; il resto lo blocca onda/webguard.ts
+      webSecurity: true,
       // The default app menu still binds Ctrl+Shift+I with the menu bar hidden, so turn
       // DevTools off entirely outside development.
       devTools: is.dev,
@@ -2025,6 +2028,8 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
+
+  installWebGuard(session.defaultSession);      // Onda: pagine esterne lontane dal server interno e dalla rete della sede
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     const rendererUrl = process.env['ELECTRON_RENDERER_URL'];

@@ -23,6 +23,7 @@ import { splashFile } from './onda/onda';
 import { splashMode } from './onda/provision';
 import { reportListen } from './onda/fileserver';
 import express from 'express';
+import { playerOrigin } from './onda/webguard';
 import corsImport from 'cors';
 import fs from 'fs/promises';
 import fsSync from 'fs';
@@ -56,8 +57,10 @@ export async function createFileServer(
   onTrigger: (triggerCode: string, widgetId?: string) => Promise<void>,
 ) {
   const server = express();
-  // Use the cors middleware
-  server.use(cors());
+  // Onda (4.0.13-onda.32): CORS solo per le pagine del player (file:// = "null", http://localhost:9696), non per i siti
+  // esterni mostrati nei widget, che prima potevano leggere /info o chiamare /trigger (onda/webguard.ts)
+  server.use(cors({ origin: (origin: string | undefined, cb: (e: Error | null, ok?: boolean) => void) =>
+    cb(null, playerOrigin(origin)) }));
 
   // Parse JSON request bodies
   server.use(express.json());
