@@ -14,12 +14,17 @@
  * Pulsantiera (Onda 0.105.0): le pagine dell'app «Pulsantiera» (da Onda: origin nella configurazione) mandano
  * {onda: "action", action, zone, event}; il regista apre e chiude le zone "manual" (Panel di onda-director.js), le
  * richiude dopo l'inattività e manda l'azione "event" alle regole come zona tocco (touch.zone, IPC onda-touch-event).
+ *
+ * Gesture (Onda 0.106.0): conf.gestures [{gesture, action, target}]; strisce trasparenti lungo i bordi e negli angoli
+ * sopra tutto (anche sopra le pagine web delle zone), riconoscimento con Gestures di onda-director.js; la gesta fa
+ * l'azione di un pulsante della Pulsantiera.
  */
 import directorSource from './onda-director.js?raw';
 
 type Rect = { left: number; top: number; width: number; height: number };
 type Zone = { id: string; name?: string; kind: string; rect: Rect; show?: any; z: number; interactive?: boolean };
-type Conf = { layout_id?: number; origin?: string; zones: Zone[] } | null;
+type Gesture = { gesture: string; action: string; target?: string };
+type Conf = { layout_id?: number; origin?: string; zones: Zone[]; gestures?: Gesture[] } | null;
 
 const CONF_MS = 30 * 1000;
 let Dir: any = null;
@@ -164,6 +169,84 @@ function closeButton(id: string): HTMLElement {
   return b;
 }
 
+/** Azione di un pulsante o di una gesta. */
+function act(d: any) {
+  if (!conf) {
+    return;
+  }
+  panel = panel || new (lib().Panel)();
+  const res = panel.act(conf.zones, d, Date.now());
+  if (res.missing) {
+    console.warn(`[ONDA] Pulsantiera: zona «${res.missing}» non trovata (o non «aperta da un pulsante»)`);
+  }
+  if (res.event) {
+    (window as any).ondaAPI?.touchEvent?.(res.event);       // evento touch.zone per le regole, come le zone tocco
+  }
+  if (res.changed) {
+    tick();
+  }
+}
+
+let gestureBox: HTMLElement | null = null;
+let gestureTimer: number | undefined;
+
+/** Strisce delle gesture (solo dove la composizione ne ha una), sopra il layout e le sue pagine. */
+function placeGestures() {
+  gestureBox?.remove();
+  gestureBox = null;
+  const list = conf?.gestures || [];
+  if (!list.length) {
+    return;
+  }
+  const D = lib();
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const keys = list.map((g) => g.gesture);
+  const g = new D.Gestures(keys, W, H);
+  const fire = (key: string | null) => {
+    if (!key) {
+      return;
+    }
+    console.log(`[ONDA] Gesta ${key}`);
+    const msg = D.gestureAction(conf?.gestures || [], key);
+    if (msg) {
+      act(msg);
+    }
+  };
+  const box = document.createElement('div');
+  box.className = 'onda-gestures';
+  box.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483000';
+  for (const s of D.strips(keys, W, H)) {
+    const el = document.createElement('div');
+    el.dataset.area = s.area;
+    el.style.cssText = `position:fixed;left:${s.left}px;top:${s.top}px;width:${s.width}px;height:${s.height}px;` +
+      'background:transparent;touch-action:none;user-select:none';
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try {
+        el.setPointerCapture(e.pointerId);
+      } catch {
+        // già rilasciato
+      }
+      g.down(s.area, e.clientX, e.clientY, Date.now());
+      window.clearTimeout(gestureTimer);
+      gestureTimer = window.setTimeout(() => fire(g.hold(Date.now())), D.HOLD_MS);
+    });
+    el.addEventListener('pointermove', (e) => fire(g.move(e.clientX, e.clientY, Date.now())));
+    el.addEventListener('pointerup', (e) => {
+      window.clearTimeout(gestureTimer);
+      fire(g.up(e.clientX, e.clientY, Date.now()));
+    });
+    el.addEventListener('pointercancel', () => {
+      window.clearTimeout(gestureTimer);
+      g.cur = null;
+    });
+    box.appendChild(el);
+  }
+  document.body.appendChild(box);
+  gestureBox = box;
+}
+
 /** Messaggi delle pagine della Pulsantiera: solo da Onda (origine nella configurazione). */
 function onMessage(e: MessageEvent) {
   const d: any = e.data;
@@ -178,16 +261,7 @@ function onMessage(e: MessageEvent) {
   if (d.onda !== 'action') {
     return;
   }
-  const res = panel.act(conf.zones, d, Date.now());
-  if (res.missing) {
-    console.warn(`[ONDA] Pulsantiera: zona «${res.missing}» non trovata (o non «aperta da un pulsante»)`);
-  }
-  if (res.event) {
-    (window as any).ondaAPI?.touchEvent?.(res.event);       // evento touch.zone per le regole, come le zone tocco
-  }
-  if (res.changed) {
-    tick();
-  }
+  act(d);
 }
 
 async function loadConf() {
@@ -196,7 +270,9 @@ async function loadConf() {
     const next: Conf = c && Array.isArray(c.zones) && c.zones.length ? c : null;
     if (JSON.stringify(next) !== JSON.stringify(conf)) {
       conf = next;
-      console.log(`[ONDA] Composizione: ${conf ? `${conf.zones.length} zone` : 'nessuna zona a comparsa'}`);
+      console.log(`[ONDA] Composizione: ${conf ? `${conf.zones.length} zone, ${conf.gestures?.length || 0} gesture` :
+        'nessuna zona a comparsa'}`);
+      placeGestures();
       tick();
     }
   } catch {
@@ -211,6 +287,7 @@ export function initDirector() {
   void loadConf();
   window.setInterval(() => { void loadConf(); }, CONF_MS);
   window.addEventListener('message', onMessage);
+  window.addEventListener('resize', () => placeGestures());
   document.addEventListener('pointerdown', () => panel?.touch(Date.now()), true);
   window.addEventListener('blur', () => panel?.touch(Date.now()));      // tocco dentro una pagina della zona
   // nuove regioni (layout ricaricato, nuovo giro): stato subito, senza animazione

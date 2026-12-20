@@ -144,6 +144,7 @@ if ($Togli) {
       Remove-ItemProperty "$root\Software\Microsoft\Windows NT\CurrentVersion\Winlogon" -Name Shell -ErrorAction SilentlyContinue
       Remove-Item "$root\Software\Microsoft\Windows\CurrentVersion\Policies\System" -Recurse -ErrorAction SilentlyContinue
       Remove-Item "$root\Software\Policies\Microsoft\Windows\Explorer" -Recurse -ErrorAction SilentlyContinue
+      Remove-Item "$root\Software\Policies\Microsoft\Windows\EdgeUI" -Recurse -ErrorAction SilentlyContinue
     }
     if ($EliminaUtente) { Remove-LocalUser -Name $Utente; Log "Utente $Utente eliminato" }
   }
@@ -194,6 +195,9 @@ With-UserHive $Utente {
     DisableTaskMgr = 1; DisableLockWorkstation = 1; DisableChangePassword = 1 }
   Set-Values "$root\Software\Policies\Microsoft\Windows\Explorer" @{ DisableNotificationCenter = 1 }
   Set-Values "$root\Software\Microsoft\Windows\CurrentVersion\PushNotifications" @{ ToastEnabled = 0 }
+  # gesti dai bordi di Windows spenti (Centro notifiche, widget, Visualizzazione attività): i bordi servono alle
+  # gesture di Onda (composizioni, Onda 0.106.0)
+  Set-Values "$root\Software\Policies\Microsoft\Windows\EdgeUI" @{ AllowEdgeSwipe = 0 }
 }
 Log "Al posto del desktop per ${Utente}: $shellCmd"
 

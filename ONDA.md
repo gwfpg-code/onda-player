@@ -262,7 +262,8 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\Onda\Onda Player\reso
 - utente Windows `OndaSchermo` **senza diritti di amministratore** (`-Utente` per un altro nome), password casuale che
   nessuno conosce, **accesso automatico**: la password è un segreto LSA cifrato da Windows, mai in chiaro nel registro;
 - per quell'utente **niente desktop**: al posto di Esplora risorse parte `onda-kiosk-shell.vbs`, che avvia Onda Player
-  e lo riavvia se si chiude; niente Gestione attività, blocco del PC, cambio password, notifiche;
+  e lo riavvia se si chiude; niente Gestione attività, blocco del PC, cambio password, notifiche, gesti dai bordi
+  di Windows (criterio `AllowEdgeSwipe`: i bordi servono alle gesture delle composizioni di Onda);
 - schermo e PC mai in sospensione, ibernazione spenta; **Windows Update** installa e riavvia fuori dalle 7-23
   (`-OraInizio`, `-OraFine`, al massimo 18 ore);
 - **firewall**: webhook locale (9697) solo dalla rete locale; tolte le regole larghe create quando qualcuno risponde
@@ -303,6 +304,15 @@ accetta solo i messaggi dall'origine di Onda (`origin` nella configurazione `com
 tocchi e manda l'azione «evento» alle regole come zona tocco (`touch.zone`, IPC `onda-touch-event` → `touch.ts`).
 Il renderer di Xibo mette `pointer-events: none` a tutti gli iframe: il regista lo toglie solo nelle regioni
 `interactive` (Pulsantiera e zone aperte dai pulsanti).
+
+### Gesture (con Onda 0.106.0)
+
+La configurazione `composition` porta anche `gestures: [{gesture, action, target}]` (scorrimento da un bordo o da un
+angolo verso il centro, tocco lungo e doppio tocco negli angoli). Il regista mette strisce trasparenti sopra tutto
+(z-index massimo, anche sopra le pagine web delle zone) solo lungo i bordi e negli angoli usati; il riconoscimento è
+`Gestures` di `onda-director.js` (lo stesso di Onda Player Web) e la gesta fa l'azione di un pulsante della
+Pulsantiera. Registro: «[ONDA] Gesta swipe_tr». Su Windows `onda-kiosk.ps1` spegne i gesti dai bordi del sistema
+(`AllowEdgeSwipe = 0` per l'utente dello schermo).
 
 ## Pagine web esterne isolate (dalla 4.0.13-onda.32)
 

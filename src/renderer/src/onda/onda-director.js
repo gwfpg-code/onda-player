@@ -212,6 +212,114 @@
     return a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
   }
 
+  // ---------------------------------------------------------------- gesture (fase C, 0.106.0)
+  // Catalogo fisso: scorrimento da un bordo verso il centro (swipe_top|bottom|left|right), da un angolo verso il
+  // centro (swipe_tl|tr|bl|br), tocco lungo (hold_*) e doppio tocco (double_*) in un angolo. Le prendono strisce
+  // trasparenti sopra tutto (lungo i bordi e quadrati negli angoli, solo dove serve: strips()), così funzionano sopra
+  // video, app e pagine web. Gestures(list, w, h): down(area, x, y, t), move(x, y, t), up(x, y, t), hold(t) ritornano
+  // il nome della gesta riconosciuta (una sola per tocco) o null; il chiamante richiama hold() dopo HOLD_MS.
+  var EDGES = ["top", "bottom", "left", "right"], CORNERS = ["tl", "tr", "bl", "br"];
+  var INWARD = { top: [0, 1], bottom: [0, -1], left: [1, 0], right: [-1, 0],
+                 tl: [1, 1], tr: [-1, 1], bl: [1, -1], br: [-1, -1] };
+  var GESTURES = [];
+  EDGES.concat(CORNERS).forEach(function (a) { GESTURES.push("swipe_" + a); });
+  CORNERS.forEach(function (a) { GESTURES.push("hold_" + a); GESTURES.push("double_" + a); });
+  var HOLD_MS = 1500, TAP_MS = 350, DOUBLE_MS = 450, SWIPE_MS = 1200;
+
+  function sizes(w, h) {
+    var m = Math.min(w, h);
+    return { edge: Math.max(18, Math.round(m * 0.025)), corner: Math.max(48, Math.round(m * 0.08)),
+             dist: Math.max(60, Math.round(m * 0.12)), tol: Math.max(16, Math.round(m * 0.03)) };
+  }
+
+  /** Strisce da mettere sopra tutto, in pixel: bordi per gli scorrimenti, angoli (sopra i bordi) per le altre. */
+  function strips(list, w, h) {
+    var s = sizes(w, h), out = [];
+    var has = function (k) { return (list || []).indexOf(k) >= 0; };
+    EDGES.forEach(function (a) {
+      if (!has("swipe_" + a)) { return; }
+      out.push({ area: a, left: a === "right" ? w - s.edge : 0, top: a === "bottom" ? h - s.edge : 0,
+                 width: a === "top" || a === "bottom" ? w : s.edge, height: a === "left" || a === "right" ? h : s.edge });
+    });
+    CORNERS.forEach(function (a) {
+      if (!has("swipe_" + a) && !has("hold_" + a) && !has("double_" + a)) { return; }
+      out.push({ area: a, left: a[1] === "r" ? w - s.corner : 0, top: a[0] === "b" ? h - s.corner : 0,
+                 width: s.corner, height: s.corner });
+    });
+    return out;
+  }
+
+  function Gestures(list, w, h) {
+    this.list = (list || []).filter(function (k) { return GESTURES.indexOf(k) >= 0; });
+    this.s = sizes(w, h);
+    this.cur = null;
+    this.tap = null;
+  }
+  Gestures.prototype.has = function (k) { return this.list.indexOf(k) >= 0; };
+  Gestures.prototype.down = function (area, x, y, t) {
+    this.cur = INWARD[area] ? { area: area, x: x, y: y, t: t, moved: false, done: false } : null;
+    return null;
+  };
+  Gestures.prototype.move = function (x, y, t) {
+    var c = this.cur;
+    if (!c || c.done) { return null; }
+    var dx = x - c.x, dy = y - c.y;
+    if (Math.abs(dx) > this.s.tol || Math.abs(dy) > this.s.tol) { c.moved = true; }
+    if (t - c.t > SWIPE_MS) { return null; }
+    var d = this.s.dist, self = this;
+    var straight = function (edge) {           // scorrimento verso il centro, perpendicolare al bordo
+      var v = INWARD[edge], along = dx * v[0] + dy * v[1], across = Math.abs(dx * v[1] + dy * v[0]);
+      return self.has("swipe_" + edge) && along >= d && across <= along * 0.7;
+    };
+    var hit = null;
+    if (CORNERS.indexOf(c.area) >= 0) {
+      var v = INWARD[c.area], inX = dx * v[0], inY = dy * v[1];
+      if (this.has("swipe_" + c.area) && inX >= d * 0.6 && inY >= d * 0.6 &&
+          Math.min(inX, inY) >= Math.max(inX, inY) * 0.4) {
+        hit = "swipe_" + c.area;
+      } else if (straight(c.area[0] === "t" ? "top" : "bottom")) {
+        hit = "swipe_" + (c.area[0] === "t" ? "top" : "bottom");
+      } else if (straight(c.area[1] === "l" ? "left" : "right")) {
+        hit = "swipe_" + (c.area[1] === "l" ? "left" : "right");
+      }
+    } else if (straight(c.area)) {
+      hit = "swipe_" + c.area;
+    }
+    if (hit) { c.done = true; this.tap = null; }
+    return hit;
+  };
+  Gestures.prototype.hold = function (t) {
+    var c = this.cur;
+    if (!c || c.done || c.moved || t - c.t < HOLD_MS - 50 || !this.has("hold_" + c.area)) { return null; }
+    c.done = true;
+    this.tap = null;
+    return "hold_" + c.area;
+  };
+  Gestures.prototype.up = function (x, y, t) {
+    var hit = this.move(x, y, t), c = this.cur;           // scorrimento finito proprio al rilascio
+    this.cur = null;
+    if (hit || !c || c.done) { return hit; }
+    if (c.moved || t - c.t > TAP_MS) { this.tap = null; return null; }
+    if (this.tap && this.tap.area === c.area && c.t - this.tap.t <= DOUBLE_MS && this.has("double_" + c.area)) {
+      this.tap = null;
+      return "double_" + c.area;
+    }
+    this.tap = { area: c.area, t: t };
+    return null;
+  };
+
+  /** Azione della gesta (come un pulsante della Pulsantiera): messaggio per Panel.act, o null. */
+  function gestureAction(conf, key) {
+    for (var i = 0; i < (conf || []).length; i++) {
+      var g = conf[i];
+      if (g && g.gesture === key) {
+        return { onda: "action", action: g.action, zone: g.target || "", event: g.action === "event" ? g.target : "" };
+      }
+    }
+    return null;
+  }
+
   return { state: state, Panel: Panel, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
-           hidden: hidden, DURATION_MS: DURATION_MS, EFFECTS: EFFECTS };
+           hidden: hidden, DURATION_MS: DURATION_MS, EFFECTS: EFFECTS,
+           GESTURES: GESTURES, HOLD_MS: HOLD_MS, strips: strips, Gestures: Gestures, gestureAction: gestureAction };
 }));
