@@ -305,6 +305,13 @@ verticale): tutto si vede, nessun errore. Limiti noti: i data connector di Xibo 
 non funzionano più (Onda non li usa); i widget «Embedded» con i display tags non ricevono `xiboIC.set` dalla pagina
 del player (stessa ragione, Onda non li usa).
 
+**Fuse di Electron** (stessa versione, `forge.config.cjs`, `@electron-forge/plugin-fuses`): `RunAsNode`,
+`EnableNodeOptionsEnvironmentVariable` ed `EnableNodeCliInspectArguments` spente. L'eseguibile del player non esegue
+codice Node per altri (`ELECTRON_RUN_AS_NODE=1 onda-player -e …` non fa niente), non legge `NODE_OPTIONS` e non
+accetta `--inspect`. Verificato sul .deb (`npx @electron/fuses read --app …`); il server della coda
+(`utilityProcess`) parte lo stesso. Integrità dell'ASAR non attiva: l'app non è impacchettata in ASAR (cambio da
+provare su Windows) e su Linux Electron non la controlla.
+
 ## Server della coda della sede (dalla 4.0.13-onda.31)
 
 In Onda (dalla 0.92.0), Gestione code › sede › Server › «Dentro Onda Player», si sceglie lo schermo il cui player fa
