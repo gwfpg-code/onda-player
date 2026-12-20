@@ -91,9 +91,19 @@ jobs:
           Get-Process onda-player -ErrorAction SilentlyContinue | Stop-Process -Force
           if (-not $ok) { throw 'il player installato non si è presentato al finto Onda' }
           Write-Host 'Avvio: il player si presenta a Onda'
-          # un byte dell'archivio cambiato: il player non deve partire
+          # una lettera cambiata nell'indice dell'archivio (il nome di un file di licenza, che all'avvio non serve):
+          # senza controllo d'integrità il player partirebbe lo stesso; con il controllo non deve partire
           Remove-Item $log -Force
-          $b = [IO.File]::ReadAllBytes($asar); $i = [int]($b.Length / 2); $b[$i] = $b[$i] -bxor 0xFF; [IO.File]::WriteAllBytes($asar, $b)
+          $b = [IO.File]::ReadAllBytes($asar)
+          $hlen = [BitConverter]::ToUInt32($b, 12)
+          $head = [Text.Encoding]::UTF8.GetString($b, 16, $hlen)
+          $at = $head.IndexOf('"LICENSE')
+          if ($at -lt 0) { $at = $head.IndexOf('"package.json') }
+          if ($at -lt 0) { throw 'indice dell''archivio senza un nome da cambiare' }
+          $pos = 16 + [Text.Encoding]::UTF8.GetByteCount($head.Substring(0, $at + 1))
+          Write-Host ("Cambio la lettera '{0}' in posizione {1}" -f [char]$b[$pos], $pos)
+          $b[$pos] = [byte][char]'X'
+          [IO.File]::WriteAllBytes($asar, $b)
           $pl = Start-Process $exe.FullName -PassThru
           Start-Sleep 30
           $hello = (Test-Path $log) -and (Select-String -Path $log -Pattern 'POST /api/player/hello' -Quiet)
