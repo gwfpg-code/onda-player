@@ -17,7 +17,7 @@
      Gestione attività, blocco del PC, cambio password, notifiche;
   3. schermo e PC mai in sospensione (con la corrente), ibernazione spenta;
   4. Windows Update installa e riavvia fuori dall'orario di attività (di serie 7-23);
-  5. firewall: webhook locale del player (porta 9697) solo dalla rete locale; tolte le regole larghe che Windows crea
+  5. firewall: webhook locale del player (porta 9697) e server della coda (9710) solo dalla rete locale; tolte le regole larghe che Windows crea
      quando qualcuno risponde "Consenti" alla prima richiesta.
   Per amministrare il PC: accedi con il tuo utente amministratore (Ctrl+Alt+Canc › Cambia utente, oppure tieni premuto
   Maiusc all'avvio per saltare l'accesso automatico) o usa il controllo remoto di Onda.
@@ -230,9 +230,13 @@ Get-NetFirewallRule -DisplayName 'Onda Player - webhook locale' -ErrorAction Sil
 New-NetFirewallRule -DisplayName 'Onda Player - webhook locale' -Direction Inbound -Action Allow -Protocol TCP `
   -LocalPort 9697 -RemoteAddress LocalSubnet -Program $Player -Profile Any | Out-Null
 $broad = Get-NetFirewallApplicationFilter -Program $Player -ErrorAction SilentlyContinue | Get-NetFirewallRule |
-  Where-Object { $_.Direction -eq 'Inbound' -and $_.DisplayName -ne 'Onda Player - webhook locale' }
+  Where-Object { $_.Direction -eq 'Inbound' -and $_.DisplayName -notin 'Onda Player - webhook locale', 'Onda Player - server della coda' }
 foreach ($r in $broad) { Remove-NetFirewallRule -Name $r.Name; Log "Tolta la regola del firewall larga: $($r.DisplayName)" }
-Log 'Firewall: porta 9697 solo dalla rete locale'
+# server della coda della sede (porta 9710, se Onda lo chiede a questo player): solo dalla rete locale
+Get-NetFirewallRule -DisplayName 'Onda Player - server della coda' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+New-NetFirewallRule -DisplayName 'Onda Player - server della coda' -Direction Inbound -Action Allow -Protocol TCP `
+  -LocalPort 9710 -RemoteAddress LocalSubnet -Program $Player -Profile Any | Out-Null
+Log 'Firewall: porte 9697 e 9710 solo dalla rete locale'
 
 Set-Values $ondaKey @{ KioskUser = $Utente }
 Log "Fatto. Riavvia il PC: entra da solo come $Utente e parte Onda Player."

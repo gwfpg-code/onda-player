@@ -54,10 +54,21 @@ function Write-Security {
     Move-Item -LiteralPath $tmp -Destination (Join-Path $stage 'security.json') -Force
   } catch { }
 }
+# Firewall per il server della coda della sede (porta 9710), che Onda Player avvia quando Onda glielo chiede
+# (src/main/onda/queue.ts): solo dalla rete locale e solo per il programma del player. Senza la regola Windows
+# chiederebbe il permesso con una finestra sullo schermo, e sul PC dedicato (onda-kiosk.ps1) la porta resterebbe chiusa.
+function Ensure-QueueFirewall {
+  $player = Join-Path (Split-Path (Split-Path $PSScriptRoot)) 'onda-player.exe'
+  if (-not (Test-Path -LiteralPath $player)) { return }
+  if (Get-NetFirewallRule -DisplayName 'Onda Player - server della coda' -ErrorAction SilentlyContinue) { return }
+  New-NetFirewallRule -DisplayName 'Onda Player - server della coda' -Direction Inbound -Action Allow -Protocol TCP `
+    -LocalPort 9710 -RemoteAddress LocalSubnet -Program $player -Profile Any | Out-Null
+}
 $secFile = Join-Path $stage 'security.json'
 if ($env:ONDA_SECURITY_NOW -or -not (Test-Path -LiteralPath $secFile) -or
     ((Get-Date) - (Get-Item -LiteralPath $secFile).LastWriteTime).TotalMinutes -gt 55) {
   try { Write-Security } catch { }
+  try { Ensure-QueueFirewall } catch { }
 }
 
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { exit 0 }

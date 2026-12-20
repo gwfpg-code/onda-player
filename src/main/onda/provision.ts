@@ -30,6 +30,7 @@ import { applyTouchConfig, touchReport, touchSent } from './touch';
 import { handleOffer, hasUpdater, securityReport, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
+import { handleQueueServer, queueReport, startSavedQueueServer } from './queue';
 import { keepDisplayAwake, monitorOff, monitorOn, supported, PowerResult } from './power';
 
 export type PlayerOpts = { autostart: boolean; window: 'fullscreen' | 'window'; on_top: boolean; reboot_pc: boolean;
@@ -222,7 +223,7 @@ export async function hello(): Promise<any> {
           ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot'], monitor: lastPower,
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
-        touch: sentTouch, security: securityReport(),
+        touch: sentTouch, security: securityReport(), queue_server: queueReport(),
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -269,6 +270,9 @@ export async function hello(): Promise<any> {
             .finally(() => { cmsMoving = false; });
         }
       }
+      // server della coda della sede su questo player (queue.ts): avvia, aggiorna o ferma
+      void handleQueueServer(base, { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secret() }, c.queue_server)
+        .catch((e) => console.error('[ONDA] Server della coda', e));
       if (c.update) {
         // in sottofondo: il download può durare minuti
         void handleOffer(base, { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secret() }, c.update);
@@ -427,6 +431,7 @@ export function initOnda(opts: { hardwareKey: string; configured: boolean; reapp
     return { ok: true };
   });
   if (opts.configured && ondaUrl()) {
+    startSavedQueueServer({ 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secret() });   // anche senza rete
     scheduleSync(20);
   }
   startHoursControl();                         // fa qualcosa solo con il player gestito da Onda e orari ricevuti

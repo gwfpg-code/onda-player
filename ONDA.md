@@ -19,6 +19,7 @@ repository pubblico, o una copia su richiesta, soddisfa l'obbligo. Le note di co
 | Controllo remoto (VNC) da Onda Admin: TightVNC su Windows, x11vnc su Linux, solo su 127.0.0.1, collegamento in uscita verso Onda | `src/main/onda/remote.ts`, `forge.config.cjs`, `.github/workflows/onda-build.yml`, `snap/` |
 | Scanner di codici a barre USB e scheda prodotto dal catalogo in cache (incrementale, impostazioni dello scanner da Onda) | `src/main/onda/scanner.ts`, `src/main/onda/catalog.ts`, `src/main/onda/onda-scanner.js` (copia di Onda), `src/main/express.ts` |
 | Schermo touch: pagine web da navigare dallo schermo, conto alla rovescia e ritorno ai contenuti | `src/main/onda/touch.ts`, `src/main/onda/onda-touch.js` (copia di Onda), `test/onda/touch-harness.cjs`, `scripts/test-touch.sh` |
+| Server della coda della sede (porta 9710): il programma (privato, onda-coda) lo manda Onda solo al player scelto; il player controlla l'impronta, lo avvia come processo figlio (utilityProcess, Node di Electron con node:sqlite), lo riavvia, riparte senza rete; firewall 9710 solo dalla rete locale | `src/main/onda/queue.ts`, `src/main/onda/provision.ts`, `installer/updater/onda-update.ps1`, `installer/updater/onda-kiosk.ps1`, `os/minipc/onda/kiosk/nftables.conf` |
 | Build su GitHub senza firma | `.github/workflows/onda-build.yml` (tolti i workflow di Xibo) |
 
 ## Provisioning da Onda
@@ -232,7 +233,7 @@ aggiornamenti già dentro (Onda Admin › Onda Player e "Aggiungi schermo" di On
   Ctrl+Alt+Backspace disattivati, mai in sospensione. Il player si riavvia se si chiude. Niente password, niente sudo,
   niente SSH: si gestisce da Onda (comandi, controllo remoto con x11vnc, aggiornamenti) e, se serve, si reinstalla.
 - **Rete e sicurezza:** NetworkManager su tutte le porte di rete (DHCP); firewall nftables con ingresso chiuso tranne
-  il webhook locale del player (9697, spento di serie); aggiornamenti di sicurezza di Debian automatici con riavvio
+  il webhook locale del player (9697, spento di serie) e il server della coda (9710); aggiornamenti di sicurezza di Debian automatici con riavvio
   alle 4:30 se servono; aggiornamenti del player dall'aggiornatore firmato (come col .deb di Onda). Nome della
   macchina `onda-<ultime 6 cifre del MAC>`. Firmware Intel, AMD, Realtek e decodifica video VA-API.
 - **CPU senza AVX** (Celeron N3350, J3455, J4125…): Onda Player parte anche lì. Verificato il 15 dicembre 2026: il
@@ -279,6 +280,28 @@ amministratore. Il player lo manda a Onda nell'hello (solo i campi previsti); On
 Prova automatica: workflow "Onda Player - PC dedicato su Windows" (Windows vero su GitHub, player finto): 21 controlli,
 dall'utente creato al ritorno indietro con `-Togli`. BitLocker non si attiva da qui: chiede TPM e la custodia della
 chiave di ripristino (da fare a mano, `manage-bde -on C:` con la chiave salvata fuori dal PC).
+
+## Server della coda della sede (dalla 4.0.13-onda.31)
+
+In Onda (dalla 0.92.0), Gestione code › sede › Server › «Dentro Onda Player», si sceglie lo schermo il cui player fa
+da server della coda (di solito il mini PC del monitor di sala). L'hello porta allora `config.queue_server`:
+versione, dimensione e SHA-256 del pacchetto, chiave e segreto del server (già abbinato alla sede, niente codice) e
+porta (9710). Il player (`src/main/onda/queue.ts`):
+
+1. scarica il pacchetto da `GET <onda>/api/player/queue/file` con la sua chiave hardware e il suo segreto, controlla
+   dimensione e impronta, lo estrae (fflate, niente percorsi fuori dalla cartella) in `<dati>/onda/coda/app/<versione>/`;
+2. scrive l'identità in `<dati>/onda/coda/data/identity.json` (lì anche il database della coda, `coda.db`);
+3. avvia `dist/src/main.js` con `utilityProcess.fork` (il Node di Electron 43, 24.x, ha `node:sqlite`), lo riavvia
+   se si ferma (5 s, poi attese crescenti fino a 5 minuti) e riferisce lo stato nell'hello (`queue_server`:
+   downloading, starting, running, failed con il motivo, per esempio porta occupata);
+4. tiene l'ultima proposta in `<dati>/onda/coda/offer.json` e all'avvio riparte da lì **senza aspettare Onda**: la
+   coda della sede funziona anche senza Internet;
+5. se Onda non manda più la proposta (schermo cambiato, server ritirato, licenza senza gestione code) lo ferma.
+
+Il programma del server della coda (repository privato `onda-coda`) **non fa parte di Onda Player**: lo manda Onda
+solo al player scelto. Firewall: regola «Onda Player - server della coda» (porta 9710, solo rete locale, solo il
+programma del player) creata dall'aggiornatore di Windows e da `onda-kiosk.ps1`; nell'immagine dei mini PC Linux la
+porta è aperta in `nftables.conf` (i mini PC installati prima vanno aggiornati a mano: `tcp dport { 9697, 9710 }`).
 
 ## «Riavvia» da Onda (dalla 4.0.13-onda.30)
 
