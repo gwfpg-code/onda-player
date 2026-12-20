@@ -313,6 +313,13 @@ accetta `--inspect`. Verificato sul .deb (`npx @electron/fuses read --app …`);
 (`utilityProcess`) parte lo stesso. Integrità dell'ASAR non attiva: l'app non è impacchettata in ASAR (cambio da
 provare su Windows) e su Linux Electron non la controlla.
 
+**App in ASAR con controllo d'integrità** (stessa versione): `asar: true` (moduli nativi fuori, in
+`app.asar.unpacked`, con `@electron-forge/plugin-auto-unpack-natives`), fuse `OnlyLoadAppFromAsar` ed
+`EnableEmbeddedAsarIntegrityValidation`. Su Windows il player controlla l'archivio: la build su GitHub installa il .msi,
+avvia il player contro un finto Onda (si presenta), poi cambia una lettera nell'indice dell'archivio e verifica che il
+player non parta più (provato il 20 dicembre 2026). Su Linux Electron non fa il controllo, ma il .deb con l'archivio
+funziona (database, server dei contenuti, server della coda).
+
 ## Server della coda della sede (dalla 4.0.13-onda.31)
 
 In Onda (dalla 0.92.0), Gestione code › sede › Server › «Dentro Onda Player», si sceglie lo schermo il cui player fa
