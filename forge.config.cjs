@@ -1,4 +1,6 @@
 const MakerMsi = require('./installer/windows/MakerMsi.cjs');
+const { FusesPlugin } = require('@electron-forge/plugin-fuses');
+const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 
 /**
  * Application icons, by the platform being built for.
@@ -84,6 +86,19 @@ module.exports = {
       ...(targetPlatform() === 'win32' ? ['installer/vnc'] : [])],
   },
   rebuildConfig: {},
+  // Onda (4.0.13-onda.32): fuse di Electron. L'eseguibile del player non fa da interprete Node per altri
+  // (ELECTRON_RUN_AS_NODE), non legge NODE_OPTIONS e non accetta --inspect: chi può lanciare programmi come l'utente
+  // dello schermo non lo usa per eseguire codice suo né per leggere la memoria del player con un debugger. Il server
+  // della coda parte con utilityProcess, che non ne ha bisogno. L'integrità dell'ASAR non c'è: l'app non è in un
+  // archivio ASAR (da valutare, con prove su Windows) e su Linux Electron non la controlla.
+  plugins: [
+    new FusesPlugin({
+      version: FuseVersion.V1,
+      [FuseV1Options.RunAsNode]: false,
+      [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
+      [FuseV1Options.EnableNodeCliInspectArguments]: false,
+    }),
+  ],
   makers: [
     // The machine-wide Windows installer, which also replaces the legacy .NET
     // player in place. See installer/windows/.
