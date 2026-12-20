@@ -152,4 +152,6 @@ contextBridge.exposeInMainWorld('ondaAPI', {
   setOpts: (pin: string, opts: any) => ipcRenderer.invoke('onda-opts-set', pin, opts),
   // zone a comparsa delle composizioni (regista, onda/director.ts)
   composition: () => ipcRenderer.invoke('onda-composition'),
+  // Pulsantiera: azione "event" → evento touch.zone delle regole
+  touchEvent: (name: string) => ipcRenderer.send('onda-touch-event', String(name).slice(0, 80)),
 });

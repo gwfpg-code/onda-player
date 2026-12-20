@@ -293,6 +293,19 @@ export function zoneTap(i: number) {
   if (!z || sess || !hoursOn()) {
     return;
   }
+  touchZoneEvent(z.name);
+}
+
+/** Pulsante di una Pulsantiera con l'azione «evento» (Onda 0.105.0): come un tocco nella zona con quel nome. */
+export function buttonEvent(name: string) {
+  if (!name || sess || !hoursOn()) {
+    return;
+  }
+  touchZoneEvent(name);
+}
+
+function touchZoneEvent(name: string) {
+  const z = { name };
   const now = Date.now();
   if (lastZone.name === z.name && now - lastZone.at < 800) {
     return;                            // doppio tocco: uno solo

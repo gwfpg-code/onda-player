@@ -10,18 +10,23 @@
  * trasformazioni CSS (scorrimento, dissolvenza, zoom; la principale si rimpicciolisce con scale), senza ridimensionare
  * davvero i video. Una regione appena creata da XLR (nuovo giro del layout) prende subito lo stato giusto
  * (MutationObserver), così una zona nascosta non lampeggia.
+ *
+ * Pulsantiera (Onda 0.105.0): le pagine dell'app «Pulsantiera» (da Onda: origin nella configurazione) mandano
+ * {onda: "action", action, zone, event}; il regista apre e chiude le zone "manual" (Panel di onda-director.js), le
+ * richiude dopo l'inattività e manda l'azione "event" alle regole come zona tocco (touch.zone, IPC onda-touch-event).
  */
 import directorSource from './onda-director.js?raw';
 
 type Rect = { left: number; top: number; width: number; height: number };
-type Zone = { id: string; kind: string; rect: Rect; show?: any; z: number };
-type Conf = { layout_id?: number; zones: Zone[] } | null;
+type Zone = { id: string; name?: string; kind: string; rect: Rect; show?: any; z: number; interactive?: boolean };
+type Conf = { layout_id?: number; origin?: string; zones: Zone[] } | null;
 
 const CONF_MS = 30 * 1000;
 let Dir: any = null;
 let conf: Conf = null;
 let timer: number | undefined;
 let lastState: any = null;
+let panel: any = null;                    // Pulsantiera (Onda 0.105.0): zone "manual" aperte dai pulsanti
 
 function lib() {
   if (!Dir) {
@@ -80,11 +85,19 @@ function apply(animate: boolean) {
     return;
   }
   const D = lib();
-  const st = lastState || D.state(conf.zones, new Date());
+  const st = lastState || D.state(conf.zones, new Date(), panel?.opened || {});
   const main = conf.zones.find((z) => z.kind === 'main');
   for (const [z, el] of regions()) {
     const fresh = el.dataset.ondaZone !== z.id;
     el.dataset.ondaZone = z.id;
+    if (z.interactive) {
+      // il renderer di Xibo toglie i tocchi a tutti gli iframe: li ridò a Pulsantiera e zone aperte dai pulsanti
+      el.querySelectorAll<HTMLIFrameElement>('iframe').forEach((f) => {
+        if (f.style.pointerEvents !== 'auto') {
+          f.style.pointerEvents = 'auto';
+        }
+      });
+    }
     if (z.kind === 'main') {
       const t = D.transform(main!.rect, st.main);
       el.style.transformOrigin = '0 0';
@@ -98,6 +111,9 @@ function apply(animate: boolean) {
     }
     const vis = st.zones[z.id]?.visible;
     const h = D.hidden(z);
+    if (D.show(z).mode === 'manual' && !el.querySelector(':scope > .onda-zone-close')) {
+      el.appendChild(closeButton(z.id));
+    }
     setStyle(el, vis ? '' : (h.transform === 'none' ? '' : h.transform), vis ? '1' : String(h.opacity), animate && !fresh);
   }
 }
@@ -108,9 +124,56 @@ function tick() {
     lastState = null;
     return;
   }
-  lastState = lib().state(conf.zones, new Date());
+  panel = panel || new (lib().Panel)();
+  panel.expired(conf.zones, Date.now());
+  lastState = lib().state(conf.zones, new Date(), panel.opened);
   apply(true);
-  timer = window.setTimeout(tick, lastState.next);
+  timer = window.setTimeout(tick, Object.keys(panel.opened).length ? 1000 : lastState.next);
+}
+
+/** «×» sopra una zona aperta da un pulsante: la chiude subito. */
+function closeButton(id: string): HTMLElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'onda-zone-close';
+  b.textContent = '×';
+  b.setAttribute('aria-label', 'Chiudi');
+  b.style.cssText = 'position:absolute;top:1.2vmin;right:1.2vmin;z-index:9999;width:7vmin;height:7vmin;min-width:44px;' +
+    'min-height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:4.5vmin;line-height:1;' +
+    'cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)';
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (conf && panel?.act(conf.zones, { onda: 'action', action: 'close', zone: id }, Date.now()).changed) {
+      tick();
+    }
+  });
+  return b;
+}
+
+/** Messaggi delle pagine della Pulsantiera: solo da Onda (origine nella configurazione). */
+function onMessage(e: MessageEvent) {
+  const d: any = e.data;
+  if (!conf || !conf.origin || e.origin !== conf.origin || !d || typeof d !== 'object') {
+    return;
+  }
+  panel = panel || new (lib().Panel)();
+  if (d.onda === 'activity') {
+    panel.touch(Date.now());
+    return;
+  }
+  if (d.onda !== 'action') {
+    return;
+  }
+  const res = panel.act(conf.zones, d, Date.now());
+  if (res.missing) {
+    console.warn(`[ONDA] Pulsantiera: zona «${res.missing}» non trovata (o non «aperta da un pulsante»)`);
+  }
+  if (res.event) {
+    (window as any).ondaAPI?.touchEvent?.(res.event);       // evento touch.zone per le regole, come le zone tocco
+  }
+  if (res.changed) {
+    tick();
+  }
 }
 
 async function loadConf() {
@@ -133,6 +196,9 @@ export function initDirector() {
   }
   void loadConf();
   window.setInterval(() => { void loadConf(); }, CONF_MS);
+  window.addEventListener('message', onMessage);
+  document.addEventListener('pointerdown', () => panel?.touch(Date.now()), true);
+  window.addEventListener('blur', () => panel?.touch(Date.now()));      // tocco dentro una pagina della zona
   // nuove regioni (layout ricaricato, nuovo giro): stato subito, senza animazione
   new MutationObserver((muts) => {
     if (conf && muts.some((m) => m.addedNodes.length)) {

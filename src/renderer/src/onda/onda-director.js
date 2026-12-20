@@ -16,7 +16,15 @@
  *     zona le si sovrappone. Lo shrink vale solo per una zona che occupa un lato intero della principale; show.space
  *     (facoltativo) è lo spazio da liberare al posto del rettangolo della zona (celle di una griglia, 0.104.0).
  *
- * state(zones, date) → {main: rect, zones: {id: {visible, rect}}, next: ms al prossimo cambiamento}.
+ *   {mode: "manual", idle: s, push, effect}   (fase C, 0.105.0) aperta e chiusa dai pulsanti di una Pulsantiera
+ *     (app "buttons", messaggi postMessage {onda: "action", action, zone, event}); si richiude da sola dopo `idle`
+ *     secondi senza tocchi (di serie 300) con l'animazione al contrario.
+ *
+ * state(zones, date, opened) → {main: rect, zones: {id: {visible, rect}}, next: ms al prossimo cambiamento}.
+ *   opened: {id: true} zone "manual" aperte adesso.
+ * Panel(): zone aperte dai pulsanti, con l'inattività: act(zones, msg, now) applica un'azione e ritorna
+ *   {changed, event} (event: nome da mandare alle regole come touch.zone), touch(now) segna un tocco,
+ *   expired(zones, now) chiude quelle ferme da troppo e ritorna se ne ha chiuse.
  * transform(mainRect, newRect) → {scale, x, y}: trasformazione CSS (frazioni dello schermo) che porta il contenuto
  * della principale nel nuovo rettangolo, senza ridimensionare davvero il video (fluida anche su CPU deboli).
  * hidden(zone) → stile da applicare quando la zona è nascosta (spostamento verso il bordo più vicino, dissolvenza,
@@ -38,6 +46,11 @@
 
   function show(z) {
     var s = (z && z.show) || {};
+    if (s.mode === "manual") {
+      return { mode: "manual", idle: Math.max(15, Math.min(3600, Number(s.idle) || 300)),
+               push: s.push === "shrink" ? "shrink" : "overlay",
+               effect: EFFECTS.indexOf(s.effect) >= 0 ? s.effect : "slide" };
+    }
     if (s.mode !== "timed") { return { mode: "always" }; }
     var every = Math.max(1, Math.min(1440, Number(s.every) || 30));
     var dur = Math.max(5, Math.min(every * 60, Number(s["for"]) || 60));
@@ -96,15 +109,16 @@
     return out;
   }
 
-  function state(zones, date) {
+  function state(zones, date, opened) {
     date = date || new Date();
+    opened = opened || {};
     var main = null, out = {}, next = 60000;
     (zones || []).forEach(function (z) { if (z.kind === "main") { main = z.rect; } });
     main = main || { left: 0, top: 0, width: 1, height: 1 };
     var cur = { left: main.left, top: main.top, width: main.width, height: main.height };
     (zones || []).forEach(function (z) {
       if (z.kind === "main") { return; }
-      var t = timing(z, date);
+      var t = show(z).mode === "manual" ? { visible: !!opened[z.id], next: 60000 } : timing(z, date);
       next = Math.min(next, t.next);
       out[z.id] = { visible: t.visible, rect: z.rect };
       // show.space: spazio da liberare (contenuti a tempo in griglia: tutte le celle fanno posto alla fascia intera)
@@ -134,6 +148,70 @@
     return { transform: tx, opacity: 1 };
   }
 
-  return { state: state, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
+  var ACTIONS = ["open", "close", "toggle", "home", "event"];
+
+  /** Zona per nome (come la scrive chi configura la Pulsantiera), senza badare a maiuscole e spazi. */
+  function byName(zones, name) {
+    var k = String(name || "").trim().toLowerCase();
+    for (var i = 0; i < (zones || []).length; i++) {
+      var z = zones[i];
+      if (k && (String(z.name || "").trim().toLowerCase() === k || z.id === name)) { return z; }
+    }
+    return null;
+  }
+
+  function Panel() {
+    this.opened = {};
+    this.last = 0;
+  }
+  Panel.prototype.touch = function (now) { this.last = now; };
+  Panel.prototype.act = function (zones, msg, now) {
+    var a = msg && msg.onda === "action" && ACTIONS.indexOf(msg.action) >= 0 ? msg.action : null;
+    if (!a) { return { changed: false }; }
+    this.last = now;
+    if (a === "event") {
+      var ev = String(msg.event || msg.zone || "").trim().slice(0, 80);
+      return { changed: false, event: ev || null };
+    }
+    if (a === "home") {
+      var any = Object.keys(this.opened).length > 0;
+      this.opened = {};
+      return { changed: any };
+    }
+    var z = byName(zones, msg.zone);
+    if (!z || show(z).mode !== "manual") { return { changed: false, missing: String(msg.zone || "") }; }
+    var was = !!this.opened[z.id];
+    var on = a === "open" ? true : a === "close" ? false : !was;
+    if (on) {
+      // una zona aperta chiude le altre che occupano lo stesso posto (stessa zona di destinazione dei pulsanti)
+      var self = this;
+      (zones || []).forEach(function (o) {
+        if (o.id !== z.id && self.opened[o.id] && overlap(o.rect, z.rect)) { delete self.opened[o.id]; }
+      });
+      this.opened[z.id] = true;
+    } else {
+      delete this.opened[z.id];
+    }
+    return { changed: on !== was, zone: z.id, open: on };
+  };
+  Panel.prototype.expired = function (zones, now) {
+    var ids = Object.keys(this.opened);
+    if (!ids.length) { return false; }
+    var idle = 3600;
+    ids.forEach(function (id) {
+      var z = null;
+      for (var i = 0; i < zones.length; i++) { if (zones[i].id === id) { z = zones[i]; } }
+      if (z) { idle = Math.min(idle, show(z).idle); }
+    });
+    if (now - this.last < idle * 1000) { return false; }
+    this.opened = {};
+    return true;
+  };
+
+  function overlap(a, b) {
+    return a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+  }
+
+  return { state: state, Panel: Panel, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
            hidden: hidden, DURATION_MS: DURATION_MS, EFFECTS: EFFECTS };
 }));

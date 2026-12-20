@@ -26,7 +26,7 @@ import { join } from 'path';
 import { dataDir, orderedDisplays } from './onda';
 import { forcedOff, isOn, normalize } from './hours';
 import { identifyHtml, identifySeconds } from './identify';
-import { applyTouchConfig, touchReport, touchSent } from './touch';
+import { applyTouchConfig, buttonEvent, touchReport, touchSent } from './touch';
 import { handleOffer, hasUpdater, securityReport, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
@@ -457,6 +457,7 @@ export function initOnda(opts: { hardwareKey: string; configured: boolean; reapp
   ipcMain.handle('onda-pin-required', () => pinRequired());
   // zone a comparsa delle composizioni (Onda 0.102.0): le esegue il regista nel renderer (onda/director.ts)
   ipcMain.handle('onda-composition', () => readSettings().composition ?? null);
+  ipcMain.on('onda-touch-event', (_e, name: string) => buttonEvent(String(name || '').slice(0, 80)));
   ipcMain.handle('onda-identify', () => identify());
   ipcMain.handle('onda-quit', (_e, pin: string) => {
     if (!checkPin(pin)) {

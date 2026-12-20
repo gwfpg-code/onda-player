@@ -295,6 +295,15 @@ ridimensionamento vero dei video. Le decisioni (quando, dove) sono in `onda-dire
 `backend/app/static/js/onda-director.js` di Onda (stesso codice di Onda Player Web). Registro: «[ONDA] Composizione: N
 zone».
 
+### Pulsantiera (con Onda 0.105.0)
+
+Le pagine dell'app «Pulsantiera» mandano alla finestra del player `{onda: "action", action, zone, event}`. Il regista
+accetta solo i messaggi dall'origine di Onda (`origin` nella configurazione `composition`), apre e chiude le zone
+«aperte da un pulsante» (Panel di `onda-director.js`), aggiunge una «×» per chiuderle, le richiude dopo i minuti senza
+tocchi e manda l'azione «evento» alle regole come zona tocco (`touch.zone`, IPC `onda-touch-event` → `touch.ts`).
+Il renderer di Xibo mette `pointer-events: none` a tutti gli iframe: il regista lo toglie solo nelle regioni
+`interactive` (Pulsantiera e zone aperte dai pulsanti).
+
 ## Pagine web esterne isolate (dalla 4.0.13-onda.32)
 
 Fino alla onda.31 la finestra del player aveva `webSecurity: false` (come nel player di Xibo) e il server interno
