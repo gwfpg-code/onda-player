@@ -145,14 +145,14 @@ function tick() {
   timer = window.setTimeout(tick, Object.keys(panel.opened).length ? 1000 : lastState.next);
 }
 
-/** «×» sopra una zona aperta da un pulsante: la chiude subito. */
+/** «×» sopra una zona aperta da un pulsante: la chiude subito (sotto la barra del player, che compare in alto al tocco). */
 function closeButton(id: string): HTMLElement {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'onda-zone-close';
   b.textContent = '×';
   b.setAttribute('aria-label', 'Chiudi');
-  b.style.cssText = 'position:absolute;top:1.2vmin;right:1.2vmin;z-index:9999;width:7vmin;height:7vmin;min-width:44px;' +
+  b.style.cssText = 'position:absolute;top:72px;right:1.2vmin;z-index:9999;width:7vmin;height:7vmin;min-width:44px;' +
     'min-height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:4.5vmin;line-height:1;' +
     'cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)';
   b.addEventListener('click', (e) => {
