@@ -1,5 +1,6 @@
 const MakerMsi = require('./installer/windows/MakerMsi.cjs');
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
+const { AutoUnpackNativesPlugin } = require('@electron-forge/plugin-auto-unpack-natives');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 
 /**
@@ -65,6 +66,9 @@ function foreignPrebuilds() {
 
 module.exports = {
   packagerConfig: {
+    // Onda (4.0.13-onda.32): app in un archivio ASAR, con il controllo d'integrità (fuse sotto); i moduli nativi
+    // (better-sqlite3) restano fuori, in app.asar.unpacked (plugin auto-unpack-natives)
+    asar: true,
     ignore: [
       /^\/src/,
       /(.eslintrc.js)|(.gitignore)|(electron.vite.config.js)|(forge.config.cjs)|(tsconfig.*)/,
@@ -86,17 +90,22 @@ module.exports = {
       ...(targetPlatform() === 'win32' ? ['installer/vnc'] : [])],
   },
   rebuildConfig: {},
-  // Onda (4.0.13-onda.32): fuse di Electron. L'eseguibile del player non fa da interprete Node per altri
+  // Onda (4.0.13-onda.32): fuse di Electron. Il player parte solo dal suo archivio ASAR e, su Windows, controlla
+  // che non sia stato modificato (EnableEmbeddedAsarIntegrityValidation: su Linux Electron non lo fa). L'eseguibile del
+  // player non fa da interprete Node per altri
   // (ELECTRON_RUN_AS_NODE), non legge NODE_OPTIONS e non accetta --inspect: chi può lanciare programmi come l'utente
   // dello schermo non lo usa per eseguire codice suo né per leggere la memoria del player con un debugger. Il server
-  // della coda parte con utilityProcess, che non ne ha bisogno. L'integrità dell'ASAR non c'è: l'app non è in un
-  // archivio ASAR (da valutare, con prove su Windows) e su Linux Electron non la controlla.
+  // della coda parte con utilityProcess, che non ne ha bisogno. Prova su Windows nel workflow di build: il player
+  // parte, e con un byte dell'archivio cambiato si rifiuta di partire.
   plugins: [
+    new AutoUnpackNativesPlugin({}),
     new FusesPlugin({
       version: FuseVersion.V1,
       [FuseV1Options.RunAsNode]: false,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
       [FuseV1Options.EnableNodeCliInspectArguments]: false,
+      [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+      [FuseV1Options.OnlyLoadAppFromAsar]: true,
     }),
   ],
   makers: [

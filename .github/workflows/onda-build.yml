@@ -71,6 +71,37 @@ jobs:
         shell: powershell
       - uses: actions/upload-artifact@v4
         with: { name: onda-player-windows, path: 'out/make/**/*.msi' }
+      - name: Prova di avvio su Windows (e controllo d'integrità dell'archivio)
+        shell: powershell
+        run: |
+          # il .msi appena fatto, con l'indirizzo di un finto Onda: il player deve presentarsi (POST /api/player/hello)
+          New-Item -ItemType Directory -Force prova | Out-Null
+          $log = Join-Path $pwd 'prova\richieste.log'
+          $srv = Start-Process python -ArgumentList 'scripts/fake-onda.py', '8765', $log -PassThru -WindowStyle Hidden
+          $msi = Get-ChildItem out/make -Recurse -Filter *.msi | Select-Object -First 1
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i', $msi.FullName, '/qn', 'ONDA_URL=http://127.0.0.1:8765', '/l*v', 'prova\msi.log'
+          if ($p.ExitCode -ne 0) { throw "msiexec: codice $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:ProgramFiles", "${env:ProgramFiles(x86)}" -Recurse -Filter onda-player.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'onda-player.exe non trovato dopo l''installazione' }
+          $asar = Join-Path $exe.DirectoryName 'resources\app.asar'
+          if (-not (Test-Path $asar)) { throw 'app.asar mancante: l''app non è impacchettata' }
+          $pl = Start-Process $exe.FullName -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 2; $ok = (Test-Path $log) -and (Select-String -Path $log -Pattern 'POST /api/player/hello' -Quiet) }
+          Get-Process onda-player -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $ok) { throw 'il player installato non si è presentato al finto Onda' }
+          Write-Host 'Avvio: il player si presenta a Onda'
+          # un byte dell'archivio cambiato: il player non deve partire
+          Remove-Item $log -Force
+          $b = [IO.File]::ReadAllBytes($asar); $i = [int]($b.Length / 2); $b[$i] = $b[$i] -bxor 0xFF; [IO.File]::WriteAllBytes($asar, $b)
+          $pl = Start-Process $exe.FullName -PassThru
+          Start-Sleep 30
+          $hello = (Test-Path $log) -and (Select-String -Path $log -Pattern 'POST /api/player/hello' -Quiet)
+          $alive = -not $pl.HasExited
+          Get-Process onda-player -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process $srv -Force -ErrorAction SilentlyContinue
+          if ($hello) { throw 'con l''archivio modificato il player è partito: controllo d''integrità non attivo' }
+          Write-Host "Archivio modificato: il player non parte (processo ancora vivo: $alive)"
       - name: Allegato alla release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
