@@ -13,7 +13,8 @@
  *     compare ogni `every` minuti per `for` secondi, a partire da `offset` minuti dopo la mezzanotte (ora del
  *     dispositivo: tutti gli schermi della sede insieme, anche senza rete), facoltativamente solo tra from e to.
  *     push "shrink": la principale si rimpicciolisce (in proporzione, senza deformare) e fa posto; "overlay": la
- *     zona le si sovrappone. Lo shrink vale solo per una zona che occupa un lato intero della principale.
+ *     zona le si sovrappone. Lo shrink vale solo per una zona che occupa un lato intero della principale; show.space
+ *     (facoltativo) è lo spazio da liberare al posto del rettangolo della zona (celle di una griglia, 0.104.0).
  *
  * state(zones, date) → {main: rect, zones: {id: {visible, rect}}, next: ms al prossimo cambiamento}.
  * transform(mainRect, newRect) → {scale, x, y}: trasformazione CSS (frazioni dello schermo) che porta il contenuto
@@ -106,7 +107,8 @@
       var t = timing(z, date);
       next = Math.min(next, t.next);
       out[z.id] = { visible: t.visible, rect: z.rect };
-      if (t.visible && show(z).push === "shrink") { cur = shrinkRect(cur, z.rect); }
+      // show.space: spazio da liberare (contenuti a tempo in griglia: tutte le celle fanno posto alla fascia intera)
+      if (t.visible && show(z).push === "shrink") { cur = shrinkRect(cur, (z.show && z.show.space) || z.rect); }
     });
     return { main: cur, zones: out, next: next };
   }
@@ -121,7 +123,7 @@
 
   /** CSS di una zona nascosta: verso il bordo dello schermo più vicino (slide), trasparente (fade), piccola (zoom). */
   function hidden(z) {
-    var s = show(z), r = z.rect;
+    var s = show(z), r = (z.show && z.show.space) || z.rect;      // celle di una griglia: tutte dallo stesso lato
     if (s.effect === "fade" || s.effect === "none") { return { transform: "none", opacity: 0 }; }
     if (s.effect === "zoom") { return { transform: "scale(0.6)", opacity: 0 }; }
     var d = [["left", r.left], ["right", 1 - right(r)], ["top", r.top], ["bottom", 1 - bottom(r)]];
