@@ -329,6 +329,14 @@ Pulsantiera. Registro: «[ONDA] Gesta swipe_tr». Su Windows `onda-kiosk.ps1` sp
   conta nei report di riproduzione come contenuto a tempo. Il motore non lo può sapere: le regioni nascoste girano
   comunque.
 
+## Zone a giri del loop e chiusura alla fine del contenuto (dalla 4.0.13-onda.35, Onda 0.129.0)
+
+`onda/director.ts` con `Laps` di `onda-director.js` (copia identica di Onda): una zona a tempo con `show.laps` compare
+quando riparte il primo widget del loop (`conf.widgets[0]`, dagli eventi di XLR), ogni N giri, per `show.for` secondi;
+con `show.end = "content"` si chiude quando un video della sua regione finisce (evento `ended` preso in cattura) o
+quando la pagina di un'app di Onda nella regione manda `{onda: "ended"}` (testo scorrevole a fine giro, social a fine
+giro dei post). Conta solo mentre la zona si vede. **Da provare su un player vero** (giri con i widget di XLR).
+
 ## Permessi, navigazione e download della finestra del player (dalla 4.0.13-onda.35)
 
 Oltre a quanto fatto nella onda.32 (sotto), `onda/webguard.ts` → `installFrameGuards` sulla finestra del player:

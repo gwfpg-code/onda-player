@@ -16,12 +16,20 @@
  *     zona le si sovrappone. Lo shrink vale solo per una zona che occupa un lato intero della principale; show.space
  *     (facoltativo) è lo spazio da liberare al posto del rettangolo della zona (celle di una griglia, 0.104.0).
  *
+ *     Con laps: N (0.129.0) compare invece alla fine di ogni N-esimo giro del loop (Laps.lap, chiamata da chi suona
+ *     il loop quando ricomincia dal primo contenuto) e resta per `for` secondi; every, offset e fascia non contano.
+ *     Con end: "content" (0.129.0) si chiude quando il suo contenuto finisce (video finito, giro del testo scorrevole:
+ *     Laps.ended), con `for` come durata massima.
+ *
  *   {mode: "manual", idle: s, push, effect}   (fase C, 0.105.0) aperta e chiusa dai pulsanti di una Pulsantiera
  *     (app "buttons", messaggi postMessage {onda: "action", action, zone, event}); si richiude da sola dopo `idle`
  *     secondi senza tocchi (di serie 300) con l'animazione al contrario.
  *
- * state(zones, date, opened) → {main: rect, zones: {id: {visible, rect}}, next: ms al prossimo cambiamento}.
- *   opened: {id: true} zone "manual" aperte adesso.
+ * state(zones, date, opened, laps) → {main: rect, zones: {id: {visible, rect}}, next: ms al prossimo cambiamento}.
+ *   opened: {id: true} zone "manual" aperte adesso; laps: Laps() (facoltativo) con i giri del loop e le chiusure
+ *   alla fine del contenuto.
+ * Laps(): lap(zones, now) a ogni nuovo giro del loop (ritorna se ha aperto zone), ended(zones, id, now) quando il
+ *   contenuto di una zona finisce (ritorna se l'ha chiusa), expired(now), visible(z, now, timedOn).
  * Panel(): zone aperte dai pulsanti, con l'inattività: act(zones, msg, now) applica un'azione e ritorna
  *   {changed, event} (event: nome da mandare alle regole come touch.zone), touch(now) segna un tocco,
  *   shown: {id: url} app mostrate al posto del contenuto della zona (azione "show", 0.127.0: {onda: "action",
@@ -56,10 +64,12 @@
     }
     if (s.mode !== "timed") { return { mode: "always" }; }
     var every = Math.max(1, Math.min(1440, Number(s.every) || 30));
-    var dur = Math.max(5, Math.min(every * 60, Number(s["for"]) || 60));
+    var laps = Math.max(0, Math.min(100, Math.floor(Number(s.laps) || 0)));
+    var dur = Math.max(5, Math.min(laps ? 3600 : every * 60, Number(s["for"]) || 60));
     return { mode: "timed", every: every, "for": dur, offset: Math.max(0, Number(s.offset) || 0) % every,
              from: minutes(s.from), to: minutes(s.to), push: s.push === "shrink" ? "shrink" : "overlay",
-             effect: EFFECTS.indexOf(s.effect) >= 0 ? s.effect : "slide" };
+             effect: EFFECTS.indexOf(s.effect) >= 0 ? s.effect : "slide", laps: laps,
+             end: s.end === "content" ? "content" : "time" };
   }
 
   /** Secondi dalla mezzanotte locale del dispositivo. */
@@ -77,6 +87,7 @@
   function timing(z, date) {
     var s = show(z);
     if (s.mode !== "timed") { return { visible: true, next: 60000 }; }
+    if (s.laps) { return { visible: false, next: 60000 }; }      // a giri: la apre Laps
     var sec = daySeconds(date);
     var period = s.every * 60;
     var phase = ((sec - s.offset * 60) % period + period) % period;
@@ -112,7 +123,60 @@
     return out;
   }
 
-  function state(zones, date, opened) {
+  // ---------------------------------------------------------------- giri del loop e fine del contenuto (0.129.0)
+  function Laps() {
+    this.count = 0;
+    this.open = {};          // zone a giri aperte: id → fino a quando (ms)
+    this.closed = {};        // zone a tempo chiuse prima perché il contenuto è finito: id → fino a quando (ms)
+  }
+  Laps.prototype.lap = function (zones, now) {
+    this.count += 1;
+    var self = this, any = false;
+    (zones || []).forEach(function (z) {
+      var s = show(z);
+      if (s.mode === "timed" && s.laps && self.count % s.laps === 0) {
+        self.open[z.id] = now + s["for"] * 1000;
+        delete self.closed[z.id];
+        any = true;
+      }
+    });
+    return any;
+  };
+  Laps.prototype.ended = function (zones, id, now) {
+    var z = null;
+    for (var i = 0; i < (zones || []).length; i++) { if (zones[i].id === id) { z = zones[i]; } }
+    var s = z ? show(z) : null;
+    if (!s || s.mode !== "timed" || s.end !== "content") { return false; }
+    if (s.laps) {
+      if (!this.open[id]) { return false; }
+      delete this.open[id];
+      return true;
+    }
+    if (this.closed[id] && this.closed[id] > now) { return false; }
+    this.closed[id] = now + s["for"] * 1000;      // copre il resto della comparsa (non dura più di `for`)
+    return true;
+  };
+  Laps.prototype.expired = function (now) {
+    var self = this, any = false;
+    [this.open, this.closed].forEach(function (m) {
+      Object.keys(m).forEach(function (id) { if (m[id] <= now) { delete m[id]; any = any || m === self.open; } });
+    });
+    return any;
+  };
+  Laps.prototype.visible = function (z, now, timedOn) {
+    var s = show(z);
+    if (s.laps) { return !!(this.open[z.id] && this.open[z.id] > now); }
+    return timedOn && !(this.closed[z.id] && this.closed[z.id] > now);
+  };
+  Laps.prototype.next = function (now) {
+    var next = 60000, self = this;
+    [this.open, this.closed].forEach(function (m) {
+      Object.keys(m).forEach(function (id) { next = Math.min(next, Math.max(200, m[id] - now)); });
+    });
+    return next;
+  };
+
+  function state(zones, date, opened, laps) {
     date = date || new Date();
     opened = opened || {};
     var main = null, out = {}, next = 60000;
@@ -122,6 +186,9 @@
     (zones || []).forEach(function (z) {
       if (z.kind === "main") { return; }
       var t = show(z).mode === "manual" ? { visible: !!opened[z.id], next: 60000 } : timing(z, date);
+      if (laps && show(z).mode === "timed") {
+        t = { visible: laps.visible(z, date.getTime(), t.visible), next: Math.min(t.next, laps.next(date.getTime())) };
+      }
       next = Math.min(next, t.next);
       out[z.id] = { visible: t.visible, rect: z.rect };
       // show.space: spazio da liberare (contenuti a tempo in griglia: tutte le celle fanno posto alla fascia intera)
@@ -340,7 +407,7 @@
     return null;
   }
 
-  return { state: state, Panel: Panel, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
+  return { state: state, Panel: Panel, Laps: Laps, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
            hidden: hidden, DURATION_MS: DURATION_MS, EFFECTS: EFFECTS,
            GESTURES: GESTURES, HOLD_MS: HOLD_MS, strips: strips, Gestures: Gestures, gestureAction: gestureAction };
 }));

@@ -24,6 +24,11 @@
  * una zona a tempo (inizio, secondi) va al processo principale (IPC onda-timed-play), che la riferisce a Onda
  * nell'hello: il motore non sa quando una zona si vede, Onda la conta nei report come contenuto a tempo.
  *
+ * Giri del loop e fine del contenuto (Onda 0.129.0): una zona a tempo con show.laps compare quando il loop ricomincia
+ * (riparte il primo widget di conf.widgets), ogni N giri; con show.end = "content" si chiude quando il suo contenuto
+ * finisce: un video della regione arriva alla fine, o la pagina di un'app di Onda (testo scorrevole, social) manda
+ * {onda: "ended"}. Conta solo mentre la zona si vede (un'app nascosta continua a girare nella sua regione).
+ *
  * Gesture (Onda 0.106.0): conf.gestures [{gesture, action, target}]; strisce trasparenti lungo i bordi e negli angoli
  * sopra tutto (anche sopra le pagine web delle zone), riconoscimento con Gestures di onda-director.js; la gesta fa
  * l'azione di un pulsante della Pulsantiera.
@@ -42,6 +47,8 @@ let conf: Conf = null;
 let timer: number | undefined;
 let lastState: any = null;
 let panel: any = null;                    // Pulsantiera (Onda 0.105.0): zone "manual" aperte dai pulsanti
+let laps: any = null;                     // giri del loop e chiusure alla fine del contenuto (Onda 0.129.0)
+let firstSeen = false;                    // partito almeno una volta il primo widget del loop
 let loopSeq = 0;                          // widget del loop partiti (per riconoscere la fine di quello in onda)
 let mandatoryOn = false;                  // in onda un contenuto della Direzione obbligatoria
 let holdSeq: number | null = null;        // zone a tempo trattenute finché non finisce il contenuto obbligatorio
@@ -54,6 +61,15 @@ export function noteWidget(phase: string, widgetId: number) {
   }
   loopSeq += 1;
   mandatoryOn = (conf.mandatory_widgets || []).includes(widgetId);
+  if (widgetId === (conf.widgets || [])[0]) {       // riparte il primo: un giro in più (non la prima volta)
+    if (firstSeen) {
+      laps = laps || new (lib().Laps)();
+      if (laps.lap(conf.zones, Date.now())) {
+        tick();
+      }
+    }
+    firstSeen = true;
+  }
   if (holdSeq !== null) {
     tick();
   }
@@ -135,7 +151,7 @@ function apply(animate: boolean) {
     return;
   }
   const D = lib();
-  const st = lastState || D.state(conf.zones, new Date(), panel?.opened || {});
+  const st = lastState || D.state(conf.zones, new Date(), panel?.opened || {}, laps);
   const main = conf.zones.find((z) => z.kind === 'main');
   const found = regions();
   if (conf.zones.some((z) => z.interactive)) {
@@ -194,8 +210,10 @@ function tick() {
   panel = panel || new (lib().Panel)();
   panel.expired(conf.zones, Date.now());
   const D = lib();
+  laps = laps || new D.Laps();
+  laps.expired(Date.now());
   const now = new Date();
-  let st = D.state(conf.zones, now, panel.opened);
+  let st = D.state(conf.zones, now, panel.opened, laps);
   // zone a tempo che devono comparire adesso: con un contenuto obbligatorio in onda aspettano la sua fine
   const due = conf.zones.filter((z) => D.show(z).mode === 'timed' && st.zones[z.id]?.visible && !visibleSince[z.id]);
   let holding = false;
@@ -205,7 +223,7 @@ function tick() {
     holdSeq = holdSeq ?? loopSeq;
     holding = true;
     const held = new Set(due.map((z) => z.id));
-    st = D.state(conf.zones.filter((z) => !held.has(z.id)), now, panel.opened);   // la principale non fa posto
+    st = D.state(conf.zones.filter((z) => !held.has(z.id)), now, panel.opened, laps);   // la principale non fa posto
   } else if (!due.length) {
     holdSeq = null;
   }
@@ -334,9 +352,35 @@ function placeGestures() {
 }
 
 /** Messaggi delle pagine della Pulsantiera: solo da Onda (origine nella configurazione). */
+/** Il contenuto di una zona è finito (Onda 0.129.0): la chiude se è a tempo con end "content" e si vede adesso. */
+function contentEnded(zoneId: string | undefined) {
+  if (!conf || !zoneId || !visibleSince[zoneId]) {
+    return;
+  }
+  laps = laps || new (lib().Laps)();
+  if (laps.ended(conf.zones, zoneId, Date.now())) {
+    tick();
+  }
+}
+
+function onVideoEnded(e: Event) {
+  const t = e.target as HTMLElement | null;
+  if (t && t.tagName === 'VIDEO') {
+    contentEnded(t.closest<HTMLElement>('[data-onda-zone]')?.dataset.ondaZone);
+  }
+}
+
 function onMessage(e: MessageEvent) {
   const d: any = e.data;
   if (!conf || !conf.origin || e.origin !== conf.origin || !d || typeof d !== 'object') {
+    return;
+  }
+  if (d.onda === 'ended') {                 // app di Onda in una regione: testo scorrevole o social a fine giro
+    for (const [z, el] of regions()) {
+      if ([...el.querySelectorAll('iframe')].some((f) => f.contentWindow === e.source)) {
+        contentEnded(z.id);
+      }
+    }
     return;
   }
   panel = panel || new (lib().Panel)();
@@ -382,6 +426,7 @@ export function initDirector() {
   void loadConf();
   window.setInterval(() => { void loadConf(); }, CONF_MS);
   window.addEventListener('message', onMessage);
+  document.addEventListener('ended', onVideoEnded, true);   // «ended» non risale: si prende in cattura
   window.addEventListener('resize', () => placeGestures());
   document.addEventListener('pointerdown', () => panel?.touch(Date.now()), true);
   window.addEventListener('blur', () => panel?.touch(Date.now()));      // tocco dentro una pagina della zona
