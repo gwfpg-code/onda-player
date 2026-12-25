@@ -140,6 +140,7 @@ contextBridge.exposeInMainWorld('playerAPI', playerApi);
 contextBridge.exposeInMainWorld('ondaAPI', {
   status: () => ipcRenderer.invoke('onda-status'),
   hello: () => ipcRenderer.invoke('onda-hello'),
+  brand: () => ipcRenderer.invoke('onda-brand'),
   setUrl: (url: string) => ipcRenderer.invoke('onda-set-url', url),
   checkPin: (pin: string) => ipcRenderer.invoke('onda-check-pin', pin),
   pinRequired: () => ipcRenderer.invoke('onda-pin-required'),
@@ -154,4 +155,6 @@ contextBridge.exposeInMainWorld('ondaAPI', {
   composition: () => ipcRenderer.invoke('onda-composition'),
   // Pulsantiera: azione "event" → evento touch.zone delle regole
   touchEvent: (name: string) => ipcRenderer.send('onda-touch-event', String(name).slice(0, 80)),
+  // zone a tempo: comparse per i report (Onda 0.127.0)
+  timedPlay: (r: any) => ipcRenderer.send('onda-timed-play', r),
 });

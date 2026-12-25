@@ -14,6 +14,15 @@
  * Pulsantiera (Onda 0.105.0): le pagine dell'app «Pulsantiera» (da Onda: origin nella configurazione) mandano
  * {onda: "action", action, zone, event}; il regista apre e chiude le zone "manual" (Panel di onda-director.js), le
  * richiude dopo l'inattività e manda l'azione "event" alle regole come zona tocco (touch.zone, IPC onda-touch-event).
+ * «Mostra un'app nella zona» (Onda 0.127.0): {action: "show", zone, url} con url /apps/<id>/show?… firmato da Onda;
+ * la zona si apre con quella pagina (iframe sopra il contenuto della regione, dalla stessa origine di Onda) al posto del
+ * suo contenuto, finché non si chiude.
+ *
+ * Contenuti obbligatori e report (Onda 0.127.0, come Onda Player Web): conf.widgets e conf.mandatory_widgets sono i
+ * widget del loop e quelli della Direzione obbligatoria; una zona a tempo che deve comparire mentre è in onda un
+ * contenuto obbligatorio aspetta la sua fine (il prossimo widget del loop che parte), senza far posto. Ogni comparsa di
+ * una zona a tempo (inizio, secondi) va al processo principale (IPC onda-timed-play), che la riferisce a Onda
+ * nell'hello: il motore non sa quando una zona si vede, Onda la conta nei report come contenuto a tempo.
  *
  * Gesture (Onda 0.106.0): conf.gestures [{gesture, action, target}]; strisce trasparenti lungo i bordi e negli angoli
  * sopra tutto (anche sopra le pagine web delle zone), riconoscimento con Gestures di onda-director.js; la gesta fa
@@ -24,7 +33,8 @@ import directorSource from './onda-director.js?raw';
 type Rect = { left: number; top: number; width: number; height: number };
 type Zone = { id: string; name?: string; kind: string; rect: Rect; show?: any; z: number; interactive?: boolean };
 type Gesture = { gesture: string; action: string; target?: string };
-type Conf = { layout_id?: number; origin?: string; zones: Zone[]; gestures?: Gesture[] } | null;
+type Conf = { layout_id?: number; origin?: string; zones: Zone[]; gestures?: Gesture[]; widgets?: number[];
+  mandatory_widgets?: number[] } | null;
 
 const CONF_MS = 30 * 1000;
 let Dir: any = null;
@@ -32,6 +42,41 @@ let conf: Conf = null;
 let timer: number | undefined;
 let lastState: any = null;
 let panel: any = null;                    // Pulsantiera (Onda 0.105.0): zone "manual" aperte dai pulsanti
+let loopSeq = 0;                          // widget del loop partiti (per riconoscere la fine di quello in onda)
+let mandatoryOn = false;                  // in onda un contenuto della Direzione obbligatoria
+let holdSeq: number | null = null;        // zone a tempo trattenute finché non finisce il contenuto obbligatorio
+const visibleSince: Record<string, number> = {};   // zone a tempo visibili adesso: da quando (per i report)
+
+/** Inizio e fine dei widget (renderer.ts, eventi di XLR): solo quelli del loop contano. */
+export function noteWidget(phase: string, widgetId: number) {
+  if (phase !== 'start' || !conf || !(conf.widgets || []).includes(widgetId)) {
+    return;
+  }
+  loopSeq += 1;
+  mandatoryOn = (conf.mandatory_widgets || []).includes(widgetId);
+  if (holdSeq !== null) {
+    tick();
+  }
+}
+
+/** Comparse delle zone a tempo: inizio e fine, al processo principale per i report. */
+function notePlays(st: any) {
+  const now = Date.now();
+  for (const z of conf?.zones || []) {
+    if (lib().show(z).mode !== 'timed') {
+      continue;
+    }
+    const vis = !!st.zones[z.id]?.visible;
+    if (vis && !visibleSince[z.id]) {
+      visibleSince[z.id] = now;
+    } else if (!vis && visibleSince[z.id]) {
+      const start = visibleSince[z.id];
+      delete visibleSince[z.id];
+      (window as any).ondaAPI?.timedPlay?.({ zone: z.id, start: new Date(start).toISOString(),
+        seconds: Math.round((now - start) / 1000) });
+    }
+  }
+}
 
 function lib() {
   if (!Dir) {
@@ -132,6 +177,9 @@ function apply(animate: boolean) {
     if (D.show(z).mode === 'manual' && !el.querySelector(':scope > .onda-zone-close')) {
       el.appendChild(closeButton(z.id));
     }
+    if (D.show(z).mode === 'manual') {
+      showApp(el, vis ? (panel?.shown?.[z.id] || '') : '');
+    }
     setStyle(el, vis ? '' : (h.transform === 'none' ? '' : h.transform), vis ? '1' : String(h.opacity), animate && !fresh);
     el.style.pointerEvents = vis && z.interactive ? '' : 'none';   // nascosta (anche trasparente): niente tocchi
   }
@@ -145,9 +193,26 @@ function tick() {
   }
   panel = panel || new (lib().Panel)();
   panel.expired(conf.zones, Date.now());
-  lastState = lib().state(conf.zones, new Date(), panel.opened);
+  const D = lib();
+  const now = new Date();
+  let st = D.state(conf.zones, now, panel.opened);
+  // zone a tempo che devono comparire adesso: con un contenuto obbligatorio in onda aspettano la sua fine
+  const due = conf.zones.filter((z) => D.show(z).mode === 'timed' && st.zones[z.id]?.visible && !visibleSince[z.id]);
+  let holding = false;
+  if (due.length && holdSeq !== null && loopSeq !== holdSeq) {
+    holdSeq = null;                                  // il contenuto atteso è finito: le zone compaiono
+  } else if (due.length && (holdSeq !== null || mandatoryOn)) {
+    holdSeq = holdSeq ?? loopSeq;
+    holding = true;
+    const held = new Set(due.map((z) => z.id));
+    st = D.state(conf.zones.filter((z) => !held.has(z.id)), now, panel.opened);   // la principale non fa posto
+  } else if (!due.length) {
+    holdSeq = null;
+  }
+  lastState = st;
+  notePlays(st);
   apply(true);
-  timer = window.setTimeout(tick, Object.keys(panel.opened).length ? 1000 : lastState.next);
+  timer = window.setTimeout(tick, holding || Object.keys(panel.opened).length ? 1000 : lastState.next);
 }
 
 /** «×» sopra una zona aperta da un pulsante: la chiude subito (sotto la barra del player, che compare in alto al tocco,
@@ -170,6 +235,26 @@ function closeButton(id: string): HTMLElement {
   return b;
 }
 
+/** App chiesta da un pulsante «Mostra un'app» sopra il contenuto della regione (url vuoto: la toglie). */
+function showApp(el: HTMLElement, url: string) {
+  let f = el.querySelector<HTMLIFrameElement>(':scope > iframe.onda-zone-show');
+  if (!url) {
+    f?.remove();
+    return;
+  }
+  if (!f) {
+    f = document.createElement('iframe');
+    f.className = 'onda-zone-show';
+    f.setAttribute('tabindex', '-1');
+    f.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;z-index:5;pointer-events:auto;background:#000';
+    const close = el.querySelector(':scope > .onda-zone-close');
+    el.insertBefore(f, close);
+  }
+  if (f.getAttribute('src') !== url) {
+    f.setAttribute('src', url);
+  }
+}
+
 /** Azione di un pulsante o di una gesta. */
 function act(d: any) {
   if (!conf) {
@@ -183,7 +268,7 @@ function act(d: any) {
   if (res.event) {
     (window as any).ondaAPI?.touchEvent?.(res.event);       // evento touch.zone per le regole, come le zone tocco
   }
-  if (res.changed) {
+  if (res.changed || res.swap) {
     tick();
   }
 }
@@ -260,6 +345,13 @@ function onMessage(e: MessageEvent) {
     return;
   }
   if (d.onda !== 'action') {
+    return;
+  }
+  if (d.action === 'show') {
+    // solo pagine delle app di Onda, aperte dalla stessa origine della Pulsantiera
+    const path = typeof d.url === 'string' ? d.url : '';
+    act({ onda: 'action', action: 'show', zone: d.zone,
+      url: /^\/apps\/[0-9a-f-]{36}\/show\?/.test(path) ? conf.origin + path : '' });
     return;
   }
   act(d);

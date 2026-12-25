@@ -30,14 +30,14 @@ import { ConfigHandler } from './ConfigHandler';
 import { ConfigData, SspAdData } from '@shared/types';
 import { htmlPackageDirName } from '@shared/htmlPackage';
 import logo from './assets/images/logo.png';
-import { askPin, openSettings, runOndaScreen } from './onda/OndaScreen';
+import { applyBrand, askPin, openSettings, runOndaScreen } from './onda/OndaScreen';
 import { DataConnectorManager } from './dataConnector/dataConnectorManager';
 
 // Base URL the local file server serves cached files from. Shared by XLR (for
 // layouts/resources) and the data connector manager (for connector scripts) so
 // the two can never drift apart.
 import { initQueueDuck } from './onda/duck';
-import { initDirector } from './onda/director';
+import { initDirector, noteWidget } from './onda/director';
 
 const APP_HOST = 'http://localhost:9696/files/';
 
@@ -276,7 +276,10 @@ const initXlrEventHandlers = function () {
 
 
   // Onda: widget in onda, per l'esecutore delle reazioni (contenuti obbligatori della Direzione)
-  xlr.on('widgetStart', (widgetId: number) => (window as any).ondaAPI?.widget('start', widgetId));
+  xlr.on('widgetStart', (widgetId: number) => {
+    (window as any).ondaAPI?.widget('start', widgetId);
+    noteWidget('start', widgetId);              // Onda: le zone a tempo aspettano la fine dei contenuti obbligatori
+  });
   xlr.on('widgetEnd', (widgetId: number) => (window as any).ondaAPI?.widget('end', widgetId));
 
   xlr.on('layoutStart', async (layout) => {
@@ -774,6 +777,7 @@ window.playerAPI.onUpdateMouseEnabled((enabled) => {
 const init = async () => {
   initQueueDuck();            // Onda: audio dei contenuti più basso durante le chiamate della coda
   initDirector();             // Onda: zone a comparsa delle composizioni
+  void applyBrand();          // Onda: nome del partner nella barra e nel titolo (Onda 0.127.0)
   const config = await window.apiHandler.loadConfig();
   console.debug('[RENDERER] init > config', config);
   window.config = config;

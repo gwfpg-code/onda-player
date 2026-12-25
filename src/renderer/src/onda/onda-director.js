@@ -24,6 +24,9 @@
  *   opened: {id: true} zone "manual" aperte adesso.
  * Panel(): zone aperte dai pulsanti, con l'inattività: act(zones, msg, now) applica un'azione e ritorna
  *   {changed, event} (event: nome da mandare alle regole come touch.zone), touch(now) segna un tocco,
+ *   shown: {id: url} app mostrate al posto del contenuto della zona (azione "show", 0.127.0: {onda: "action",
+ *   action: "show", zone, url}; act ritorna anche url e swap = true se la zona era già aperta con un'altra app; chi
+ *   chiama controlla che l'indirizzo sia una pagina /apps/ di Onda prima di aprirlo),
  *   expired(zones, now) chiude quelle ferme da troppo e ritorna se ne ha chiuse.
  * transform(mainRect, newRect) → {scale, x, y}: trasformazione CSS (frazioni dello schermo) che porta il contenuto
  * della principale nel nuovo rettangolo, senza ridimensionare davvero il video (fluida anche su CPU deboli).
@@ -148,7 +151,7 @@
     return { transform: tx, opacity: 1 };
   }
 
-  var ACTIONS = ["open", "close", "toggle", "home", "event"];
+  var ACTIONS = ["open", "close", "toggle", "home", "event", "show"];
 
   /** Zona per nome (come la scrive chi configura la Pulsantiera), senza badare a maiuscole e spazi. */
   function byName(zones, name) {
@@ -162,6 +165,7 @@
 
   function Panel() {
     this.opened = {};
+    this.shown = {};
     this.last = 0;
   }
   Panel.prototype.touch = function (now) { this.last = now; };
@@ -176,23 +180,35 @@
     if (a === "home") {
       var any = Object.keys(this.opened).length > 0;
       this.opened = {};
+      this.shown = {};
       return { changed: any };
     }
     var z = byName(zones, msg.zone);
     if (!z || show(z).mode !== "manual") { return { changed: false, missing: String(msg.zone || "") }; }
     var was = !!this.opened[z.id];
+    if (a === "show") {
+      var url = typeof msg.url === "string" ? msg.url.slice(0, 1000) : "";
+      if (!url) { return { changed: false, missing: String(msg.zone || "") }; }
+      var swap = was && this.shown[z.id] !== url;
+      this.shown[z.id] = url;
+      if (was) { return { changed: false, zone: z.id, open: true, url: url, swap: swap }; }
+      a = "open";
+    } else if (a !== "close" && !(a === "toggle" && was)) {
+      delete this.shown[z.id];                      // aperta dal pulsante normale: il suo contenuto
+    }
     var on = a === "open" ? true : a === "close" ? false : !was;
     if (on) {
       // una zona aperta chiude le altre che occupano lo stesso posto (stessa zona di destinazione dei pulsanti)
       var self = this;
       (zones || []).forEach(function (o) {
-        if (o.id !== z.id && self.opened[o.id] && overlap(o.rect, z.rect)) { delete self.opened[o.id]; }
+        if (o.id !== z.id && self.opened[o.id] && overlap(o.rect, z.rect)) { delete self.opened[o.id]; delete self.shown[o.id]; }
       });
       this.opened[z.id] = true;
     } else {
       delete this.opened[z.id];
+      delete this.shown[z.id];
     }
-    return { changed: on !== was, zone: z.id, open: on };
+    return { changed: on !== was, zone: z.id, open: on, url: on ? (this.shown[z.id] || "") : "" };
   };
   Panel.prototype.expired = function (zones, now) {
     var ids = Object.keys(this.opened);
@@ -205,6 +221,7 @@
     });
     if (now - this.last < idle * 1000) { return false; }
     this.opened = {};
+    this.shown = {};
     return true;
   };
 

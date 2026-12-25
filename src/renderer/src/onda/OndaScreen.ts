@@ -11,6 +11,7 @@ const CSS = `
 #onda-screen { position: fixed; inset: 0; z-index: 9000; background: #0E0D11; color: #F5F4F1; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 4vh; font-family: Inter, "DejaVu Sans", system-ui, sans-serif; text-align: center; }
 #onda-screen .os-logo { width: min(36vw, 480px); }
+#onda-screen .os-brand { font: 700 min(7vw, 96px)/1.1 Inter, "DejaVu Sans", system-ui, sans-serif; max-width: 86vw; overflow-wrap: anywhere; }
 #onda-screen .os-code { font: 700 min(12vw, 160px)/1 "DejaVu Sans Mono", monospace; letter-spacing: .12em; color: #C8A15A; }
 #onda-screen .os-text { font-size: min(2.6vw, 30px); max-width: 80vw; line-height: 1.4; }
 #onda-screen .os-muted { color: #9A97A3; font-size: min(1.6vw, 18px); }
@@ -32,6 +33,27 @@ const LOGO = `<svg class="os-logo" viewBox="0 0 400 160" xmlns="http://www.w3.or
 <rect x="20" y="28" width="120" height="104" rx="30" fill="none" stroke="#F5F4F1" stroke-width="11"/>
 <path class="w" d="M42 84 C 58 62, 74 62, 80 80 S 102 98, 118 76" fill="none" stroke="#C8A15A" stroke-width="10" stroke-linecap="round"/>
 <text x="152" y="122" font-family="Inter, 'DejaVu Sans', Arial, sans-serif" font-weight="700" font-size="100" fill="#F5F4F1">nda</text></svg>`;
+
+/** Logo di Onda, o il nome del partner con marchio proprio (Onda 0.127.0). */
+let brandName = 'Onda';
+let consoleName = 'Onda Console';
+export function setBrand(b: { name?: string; console?: string } | null | undefined) {
+  if (b?.name) { brandName = `${b.name}`.slice(0, 60); }
+  if (b?.console) { consoleName = `${b.console}`.slice(0, 80); }
+}
+const logo = () => (brandName === 'Onda' ? LOGO : `<div class="os-brand">${esc(brandName)}</div>`);
+
+/** Nome del player nella barra in alto e nel titolo della finestra. */
+export async function applyBrand() {
+  try {
+    setBrand(await onda()?.brand?.());
+  } catch {
+    return;
+  }
+  const title = `${brandName} Player`;
+  document.title = title;
+  document.querySelectorAll('.nav-bar__brand').forEach((n) => { n.textContent = title; });
+}
 
 function ensureCss() {
   if (!document.getElementById('onda-css')) {
@@ -86,6 +108,7 @@ export async function askPin(title: string): Promise<string | null> {
  */
 export function runOndaScreen(): Promise<{ cmsUrl: string; cmsKey: string; displayName: string } | null> {
   ensureCss();
+  void applyBrand();
   const el = document.createElement('div');
   el.id = 'onda-screen';
   document.body.appendChild(el);
@@ -111,10 +134,10 @@ export function runOndaScreen(): Promise<{ cmsUrl: string; cmsKey: string; displ
     };
 
     const showUrlForm = (error = '') => {
-      el.innerHTML = `${LOGO}<div class="os-text">Indirizzo di Onda</div>
+      el.innerHTML = `${logo()}<div class="os-text">Indirizzo di ${esc(brandName)}</div>
         <form data-url style="display:grid;gap:12px;justify-items:center"><input name="url" placeholder="http://192.168.1.10:8080" autocomplete="off">
         <button type="submit">Collega</button></form>
-        <div class="os-muted">È l'indirizzo di Onda Console raggiungibile da questo dispositivo.</div>
+        <div class="os-muted">È l'indirizzo di ${esc(consoleName)} raggiungibile da questo dispositivo.</div>
         ${error ? `<div class="os-error">${esc(error)}</div>` : ''}${foot}`;
       bind();
       (el.querySelector('form[data-url]') as HTMLFormElement).onsubmit = async (e) => {
@@ -127,22 +150,23 @@ export function runOndaScreen(): Promise<{ cmsUrl: string; cmsKey: string; displ
 
     const tick = async () => {
       const r = await onda().hello();
+      if (r.brand) { setBrand(r.brand); void applyBrand(); }
       if (r.status === 'no-url') {
         showUrlForm();
         return;
       }
       if (r.status === 'configured' && r.config && r.config.cms_url && r.config.cms_key) {
-        el.innerHTML = `${LOGO}<div class="os-text">Configurazione ricevuta${r.config.tenant ? ` per <b>${esc(r.config.tenant)}</b>` : ''}:<br>collegamento in corso…</div>`;
+        el.innerHTML = `${logo()}<div class="os-text">Configurazione ricevuta${r.config.tenant ? ` per <b>${esc(r.config.tenant)}</b>` : ''}:<br>collegamento in corso…</div>`;
         setTimeout(() => finish({ cmsUrl: r.config.cms_url, cmsKey: r.config.cms_key, displayName: r.config.display_name }), 1500);
         return;
       }
       if (r.status === 'pending' && r.code) {
         const code = `${r.code}`;
-        el.innerHTML = `${LOGO}<div class="os-code">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</div>
-          <div class="os-text">Inserisci questo codice in Onda Console<br><span class="os-muted">Schermi › Aggiungi schermo › Onda Player</span></div>
+        el.innerHTML = `${logo()}<div class="os-code">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</div>
+          <div class="os-text">Inserisci questo codice in ${esc(consoleName)}<br><span class="os-muted">Schermi › Aggiungi schermo › ${esc(brandName)} Player</span></div>
           <div class="os-muted">Collegato a ${esc(r.url)} · in attesa della configurazione</div>${foot}`;
       } else {
-        el.innerHTML = `${LOGO}<div class="os-error">${esc(r.error || 'Onda non risponde')}</div>
+        el.innerHTML = `${logo()}<div class="os-error">${esc(r.error || `${brandName} non risponde`)}</div>
           <div class="os-muted">Nuovo tentativo tra pochi secondi…</div>${foot}`;
       }
       bind();

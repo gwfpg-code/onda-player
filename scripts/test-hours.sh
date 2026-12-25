@@ -3,7 +3,9 @@
 # Uso (dalla radice del repository): sh scripts/test-hours.sh
 set -e
 OUT=$(mktemp -d)
-for m in hours identify; do
+for m in hours identify brand timedplays; do
   npx -y esbuild@0.24.0 "src/main/onda/$m.ts" --bundle --platform=node --format=cjs --outfile="$OUT/$m.cjs" --log-level=warning
 done
 HOURS_MODULE="$OUT/hours.cjs" IDENTIFY_MODULE="$OUT/identify.cjs" node --test test/onda/hours.test.cjs
+BRAND_MODULE="$OUT/brand.cjs" node --test test/onda/brand.test.cjs
+TIMED_MODULE="$OUT/timedplays.cjs" node --test test/onda/timedplays.test.cjs

@@ -314,6 +314,30 @@ angolo verso il centro, tocco lungo e doppio tocco negli angoli). Il regista met
 Pulsantiera. Registro: «[ONDA] Gesta swipe_tr». Su Windows `onda-kiosk.ps1` spegne i gesti dai bordi del sistema
 (`AllowEdgeSwipe = 0` per l'utente dello schermo).
 
+### «Mostra un'app nella zona», contenuti obbligatori e report (dalla 4.0.13-onda.34, con Onda 0.127.0)
+
+- **Mostra un'app**: il pulsante manda `{action: "show", zone, url}` con `url` = `/apps/<id>/show?k=…` (firmato da
+  Onda). Il regista lo accetta solo in quella forma e lo apre dall'origine di Onda (`conf.origin + url`) in un iframe
+  sopra il contenuto della regione (`iframe.onda-zone-show`), finché la zona non si chiude (×, «Chiude tutte», dopo i
+  minuti senza tocchi). Un altro pulsante «Mostra» sulla stessa zona aperta cambia solo l'app.
+- **Contenuti obbligatori**: la configurazione `composition` porta `widgets` e `mandatory_widgets` del loop. Il
+  renderer passa al regista l'inizio di ogni widget (`noteWidget`, da `widgetStart` di XLR): una zona a tempo che deve
+  comparire mentre è in onda un contenuto della Direzione obbligatoria aspetta la sua fine (il prossimo widget del loop
+  che parte) e la principale non fa posto, come in Onda Player Web.
+- **Report**: ogni comparsa di una zona a tempo (`{zone, start, seconds}`) va al processo principale (IPC
+  `onda-timed-play`, `onda/timedplays.ts`, al massimo 500 in memoria) e a Onda nell'hello (`timed_plays`); Onda la
+  conta nei report di riproduzione come contenuto a tempo. Il motore non lo può sapere: le regioni nascoste girano
+  comunque.
+
+## Marchio del partner (dalla 4.0.13-onda.34, con Onda 0.127.0)
+
+L'hello di Onda risponde con `brand: {name, console}`: il nome del Partner con marchio proprio o del cliente
+white-label (prima dell'abbinamento dal dominio con cui il player raggiunge Onda, dopo dal cliente dello schermo),
+altrimenti «Onda». Il player lo conserva in `onda.json` (`onda/brand.ts` lo pulisce: testo breve, niente caratteri di
+controllo) e lo usa nella schermata di abbinamento (nome al posto del logo di Onda, «Inserisci questo codice in
+<console>»), nella barra in alto e nel titolo della finestra («<nome> Player»). Il nome del programma installato, del
+servizio e delle cartelle resta «Onda Player» (aggiornamenti e installazioni esistenti dipendono da quei nomi).
+
 ## Pagine web esterne isolate (dalla 4.0.13-onda.32)
 
 Fino alla onda.31 la finestra del player aveva `webSecurity: false` (come nel player di Xibo) e il server interno

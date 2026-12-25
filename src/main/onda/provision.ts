@@ -23,10 +23,12 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { hostname } from 'os';
 import { join } from 'path';
+import { cleanBrand } from './brand';
 import { dataDir, orderedDisplays } from './onda';
 import { forcedOff, isOn, normalize } from './hours';
 import { identifyHtml, identifySeconds } from './identify';
 import { applyTouchConfig, buttonEvent, touchReport, touchSent } from './touch';
+import { addTimedPlay, timedReport, timedSent } from './timedplays';
 import { handleOffer, hasUpdater, securityReport, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
@@ -40,6 +42,7 @@ const OPTS_DEFAULT: PlayerOpts = { autostart: true, window: 'fullscreen', on_top
 type OndaSettings = {
   onda_url?: string; display?: string | number; splash?: 'onda' | 'client' | 'black'; pin_hash?: string;
   tenant?: string; hours?: any; player_opts?: PlayerOpts; touch?: any; composition?: any;
+  brand?: { name: string; console: string };      // nome del partner (Onda 0.127.0): schermata di abbinamento, barra
   forced_off?: { until: string | null } | null;   // spento a mano da Onda Console (comando «Spegni»)
 };
 
@@ -58,6 +61,12 @@ const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/, '').toLowerCa
 
 const settingsFile = () => join(dataDir(), 'onda.json');
 const identityFile = () => join(dataDir(), 'onda', 'identity.json');
+
+/** Nome con cui si presenta il player e nome di Onda Console, dal marchio del partner (Onda 0.127.0). */
+export function brand(): { name: string; console: string } {
+  const b = readSettings().brand;
+  return { name: b?.name || 'Onda', console: b?.console || 'Onda Console' };
+}
 
 export function readSettings(): OndaSettings {
   try {
@@ -212,6 +221,7 @@ export async function hello(): Promise<any> {
     index: i + 1, label: `${(d as any).label || d.id}`, width: d.size.width, height: d.size.height,
   }));
   const sentTouch = touchReport();             // navigazioni dello schermo touch dall'ultimo contatto riuscito
+  const sentTimed = timedReport();             // comparse dei contenuti a tempo (Onda 0.127.0)
   try {
     const res = await fetch(`${base}/api/player/hello`, {
       method: 'POST',
@@ -224,6 +234,7 @@ export async function hello(): Promise<any> {
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch, security: securityReport(), queue_server: queueReport(),
+        timed_plays: sentTimed.length ? sentTimed : undefined,
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -234,6 +245,11 @@ export async function hello(): Promise<any> {
     }
     lastStatus = { ...body, url: base };
     touchSent(sentTouch);
+    timedSent(sentTimed);
+    const b = cleanBrand(body.brand);
+    if (b && (b.name !== readSettings().brand?.name || b.console !== readSettings().brand?.console)) {
+      writeSettings({ brand: b });
+    }
     if (body.remote) {
       handleRemote(body.remote);           // controllo remoto chiesto da Onda Admin (senza collegamento eventi)
     }
@@ -454,10 +470,12 @@ export function initOnda(opts: { hardwareKey: string; configured: boolean; reapp
     return { ok: true };
   });
   ipcMain.handle('onda-check-pin', (_e, pin: string) => checkPin(pin));
+  ipcMain.handle('onda-brand', () => brand());
   ipcMain.handle('onda-pin-required', () => pinRequired());
   // zone a comparsa delle composizioni (Onda 0.102.0): le esegue il regista nel renderer (onda/director.ts)
   ipcMain.handle('onda-composition', () => readSettings().composition ?? null);
   ipcMain.on('onda-touch-event', (_e, name: string) => buttonEvent(String(name || '').slice(0, 80)));
+  ipcMain.on('onda-timed-play', (_e, r: any) => addTimedPlay(r));
   ipcMain.handle('onda-identify', () => identify());
   ipcMain.handle('onda-quit', (_e, pin: string) => {
     if (!checkPin(pin)) {
