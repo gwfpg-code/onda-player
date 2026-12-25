@@ -31,6 +31,12 @@ window.out = {};
 fetch("http://localhost:9696/info").then(r => r.text()).then(t => out.info = t, e => out.info = "BLOCCATA");
 navigator.geolocation.getCurrentPosition(() => out.geo = "CONCESSA", (e) => out.geo = "NEGATA:" + e.code);
 navigator.permissions.query({ name: "geolocation" }).then(p => out.perm = p.state, () => out.perm = "errore");
+// frame about:srcdoc e blob: creati dalla pagina esterna: sono suoi, non del player (quarta revisione)
+const sd = document.createElement("iframe");
+sd.srcdoc = "<script>fetch('http://localhost:9696/info?srcdoc').then(r=>r.text()).then(t=>parent.out.srcdoc=t,()=>parent.out.srcdoc='BLOCCATA')<\/script>";
+document.body.appendChild(sd);
+const bl = URL.createObjectURL(new Blob(["<script>fetch('http://localhost:9696/info?blob').then(r=>r.text()).then(t=>parent.out.blob=t,()=>parent.out.blob='BLOCCATA')<\/script>"], { type: "text/html" }));
+const bf = document.createElement("iframe"); bf.src = bl; document.body.appendChild(bf);
 </script></body>`;
 
 app.whenReady().then(async () => {
@@ -61,10 +67,13 @@ app.whenReady().then(async () => {
     const frame = () => win.webContents.mainFrame.frames[0];
     await until(() => frame() && frame().url.startsWith("http://sito.test"), 15000, "iframe esterno caricato");
     await until(async () => { const o = await frame().executeJavaScript("JSON.stringify(window.out||{})");
-      const v = JSON.parse(o); return v.info && v.geo && v.perm; }, 15000, "risultati della pagina esterna");
+      const v = JSON.parse(o); return v.info && v.geo && v.perm && v.srcdoc && v.blob; }, 15000, "risultati della pagina esterna");
     const out = JSON.parse(await frame().executeJavaScript("JSON.stringify(window.out)"));
     check(out.info === "BLOCCATA" && !hits["9696/info"], "server interno raggiunto dalla pagina esterna: " + out.info);
     step("server interno irraggiungibile");
+    check(out.srcdoc === "BLOCCATA" && out.blob === "BLOCCATA" && !hits["9696/info?srcdoc"] && !hits["9696/info?blob"],
+      "server interno raggiunto da un frame srcdoc/blob della pagina esterna: " + out.srcdoc + " / " + out.blob);
+    step("frame srcdoc e blob della pagina esterna fermati");
     check(out.geo === "NEGATA:1", "posizione alla pagina esterna: " + out.geo);
     check(out.perm === "denied", "controllo del permesso della posizione: " + out.perm);
     step("permessi negati alla pagina esterna");

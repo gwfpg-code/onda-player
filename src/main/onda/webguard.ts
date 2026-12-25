@@ -78,6 +78,33 @@ function fromPlayer(frameUrl: string): boolean {
   }
 }
 
+type FrameLike = { url?: string; origin?: string; parent?: FrameLike | null } | null | undefined;
+
+/** Indirizzo che conta per un frame (onda.35, quarta revisione): un frame about:srcdoc, about:blank, data: o blob:
+ *  creato da una pagina esterna è della pagina esterna. Si usa l'origine del frame (blob: e srcdoc la ereditano) e,
+ *  se è opaca ("null": data:, iframe con sandbox), quella del primo frame sopra con un'origine vera. Prima questi
+ *  frame passavano per pagine del player e potevano chiamare il server interno. */
+export function frameAddress(frame: FrameLike): string {
+  let f = frame;
+  for (let i = 0; f && i < 20; i++, f = f.parent) {
+    let origin = '';
+    let url = '';
+    try {
+      origin = f.origin || '';
+      url = f.url || '';
+    } catch {
+      return '';                                           // frame già chiuso
+    }
+    if (origin && origin !== 'null') {
+      return origin.startsWith('file:') ? 'file:///' : origin;
+    }
+    if (url && !/^(about|data|blob):/.test(url)) {
+      return url;
+    }
+  }
+  return '';
+}
+
 /** Decide una richiesta: null se passa, altrimenti il motivo del blocco. */
 export function verdict(frameUrl: string, target: string): string | null {
   if (fromPlayer(frameUrl)) {
@@ -100,14 +127,13 @@ export function installWebGuard(ses = session.defaultSession, webContentsId?: nu
     if (webContentsId !== undefined && details.webContentsId !== webContentsId) {
       return callback({});
     }
-    let frameUrl = '';
-    try {
-      frameUrl = details.frame?.url || '';
-    } catch {
-      frameUrl = '';                                         // frame già chiuso
-    }
+    let frameUrl = details.frame ? frameAddress(details.frame as unknown as FrameLike) : '';
     if (!frameUrl) {
-      return callback({});
+      // senza frame (worker di una pagina, o richieste del processo principale): decide chi l'ha chiesta, se si sa
+      frameUrl = details.referrer || '';
+      if (!frameUrl) {
+        return callback({});
+      }
     }
     const why = verdict(frameUrl, details.url);
     if (why) {
@@ -129,7 +155,9 @@ export function isPlayerUrl(url: string): boolean {
 
 /** Permesso chiesto da una pagina: alle pagine del player come prima (solo la posizione), alle esterne niente. */
 export function permissionAllowed(permission: string, requestingUrl: string): boolean {
-  return !!requestingUrl && isPlayerUrl(requestingUrl) && permission === 'geolocation';
+  // about:, data: e blob: qui non si sa di chi sono (la richiesta non porta il frame): niente permessi
+  return !!requestingUrl && !/^(about|data|blob):/.test(requestingUrl) && isPlayerUrl(requestingUrl) &&
+    permission === 'geolocation';
 }
 
 /** Navigazione della finestra del player: resta sulla pagina del player (file:// o il server di sviluppo). */
@@ -182,7 +210,7 @@ export function installFrameGuards(wc: WebContents, ses: Session = wc.session) {
     callback(ok);
   });
   // senza un gestore Electron approva tutti i controlli: per le pagine del player resta così
-  ses.setPermissionCheckHandler((_wc, _permission, requestingOrigin) => isPlayerUrl(requestingOrigin));
+  ses.setPermissionCheckHandler((_wc, _permission, requestingOrigin) => !!requestingOrigin && isPlayerUrl(requestingOrigin));
   ses.on('will-download', (event, item, source) => {
     if (!source || guardedContents.has(source.id)) {
       event.preventDefault();

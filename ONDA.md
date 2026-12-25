@@ -342,6 +342,11 @@ Oltre a quanto fatto nella onda.32 (sotto), `onda/webguard.ts` → `installFrame
 - **niente download** dalla finestra del player (un chiosco non ha dove salvarli: prima finivano nella cartella
   Download dell'utente) e niente `<webview>`.
 
+- **frame senza indirizzo proprio** (revisione del 25/12/2026): un frame `about:srcdoc`, `about:blank`, `data:` o
+  `blob:` creato da una pagina esterna conta come quella pagina (`frameAddress`: origine del frame, o del primo frame
+  sopra con un'origine vera), non più come pagina del player; le richieste senza frame (worker) decide il `referrer`;
+  il controllo dei permessi con origine vuota risponde no.
+
 Registro: righe `[ONDA] Pagina esterna: permesso negato …`, `… tentativo di portare via la finestra …`,
 `[ONDA] Download dalla finestra del player bloccato …` (una per sito).
 
