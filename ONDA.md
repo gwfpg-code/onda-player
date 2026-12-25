@@ -329,6 +329,16 @@ Pulsantiera. Registro: «[ONDA] Gesta swipe_tr». Su Windows `onda-kiosk.ps1` sp
   conta nei report di riproduzione come contenuto a tempo. Il motore non lo può sapere: le regioni nascoste girano
   comunque.
 
+## Azioni del player e gesture al centro (dalla 4.0.13-onda.35, Onda 0.129.0)
+
+Un pulsante della Pulsantiera o una gesta con l'azione «player» (`identify`, `settings`, `config`, `restart`, `quit`):
+`Panel.act` di `onda-director.js` ritorna `player`, `director.ts` la passa al renderer (`setPlayerAction`), che fa come
+la barra del player: PIN per configurazione, impostazioni e chiusura (come prima), PIN per il **riavvio** (nuovo IPC
+`onda-restart`: controlla il PIN nel processo principale, poi `app.relaunch()`), nessun PIN per «Identifica».
+Gesture al centro: `double_center` e `swipe_center_up|down|left|right`, senza strisce: i tocchi che arrivano al
+documento nella parte centrale (`center()`, lontano dai bordi) e non su Pulsantiera, pulsanti o richiesta del PIN.
+**Da provare su uno schermo touch vero.**
+
 ## Zone a giri del loop e chiusura alla fine del contenuto (dalla 4.0.13-onda.35, Onda 0.129.0)
 
 `onda/director.ts` con `Laps` di `onda-director.js` (copia identica di Onda): una zona a tempo con `show.laps` compare

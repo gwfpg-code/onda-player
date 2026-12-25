@@ -37,7 +37,7 @@ import { DataConnectorManager } from './dataConnector/dataConnectorManager';
 // layouts/resources) and the data connector manager (for connector scripts) so
 // the two can never drift apart.
 import { initQueueDuck } from './onda/duck';
-import { initDirector, noteWidget } from './onda/director';
+import { initDirector, noteWidget, setPlayerAction } from './onda/director';
 
 const APP_HOST = 'http://localhost:9696/files/';
 
@@ -757,6 +757,25 @@ const initNavBar = () => {
     const pin = await askPin('PIN per chiudere il player');
     if (pin !== null) {
       await (window as any).ondaAPI?.quit(pin);
+    }
+  });
+
+  // azioni del player da un pulsante della Pulsantiera o da una gesta (Onda 0.129.0, regista): come la barra, con il
+  // PIN dove la barra lo chiede
+  setPlayerAction(async (name: string) => {
+    if (name === 'identify') {
+      await (window as any).ondaAPI?.identify();
+    } else if (name === 'config') {
+      $('#nav-config').trigger('click');
+    } else if (name === 'settings') {
+      $('#nav-settings').trigger('click');
+    } else if (name === 'quit') {
+      $('#nav-quit').trigger('click');
+    } else if (name === 'restart') {
+      const pin = await askPin('PIN per riavviare il player');
+      if (pin !== null) {
+        await (window as any).ondaAPI?.restart(pin);
+      }
     }
   });
 

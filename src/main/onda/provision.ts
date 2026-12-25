@@ -485,6 +485,17 @@ export function initOnda(opts: { hardwareKey: string; configured: boolean; reapp
     app.quit();
     return true;
   });
+  // riavvio del player da un pulsante o da una gesta (Onda 0.129.0): con il PIN, come la chiusura
+  ipcMain.handle('onda-restart', (_e, pin: string) => {
+    if (!checkPin(pin)) {
+      return false;
+    }
+    console.log('[ONDA] Riavvio del player chiesto dallo schermo (PIN controllato)');
+    allowQuit = true;
+    app.relaunch();
+    app.quit();
+    return true;
+  });
   // spegnimento del sistema: il player si chiude senza PIN
   powerMonitor.on('shutdown', () => { allowQuit = true; });
   app.on('before-quit', () => { /* app.quit() chiamato da noi o dal sistema */ });

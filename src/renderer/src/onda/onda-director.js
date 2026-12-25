@@ -218,7 +218,9 @@
     return { transform: tx, opacity: 1 };
   }
 
-  var ACTIONS = ["open", "close", "toggle", "home", "event", "show"];
+  var ACTIONS = ["open", "close", "toggle", "home", "event", "show", "player"];
+  // azioni del player (0.129.0): le fa chi suona (Onda Player chiede il PIN dove serve), qui solo il nome
+  var PLAYER_ACTIONS = ["identify", "settings", "config", "restart", "quit"];
 
   /** Zona per nome (come la scrive chi configura la Pulsantiera), senza badare a maiuscole e spazi. */
   function byName(zones, name) {
@@ -243,6 +245,10 @@
     if (a === "event") {
       var ev = String(msg.event || msg.zone || "").trim().slice(0, 80);
       return { changed: false, event: ev || null };
+    }
+    if (a === "player") {
+      var pa = String(msg.zone || msg.target || "");
+      return { changed: false, player: PLAYER_ACTIONS.indexOf(pa) >= 0 ? pa : null };
     }
     if (a === "home") {
       var any = Object.keys(this.opened).length > 0;
@@ -312,6 +318,16 @@
   var GESTURES = [];
   EDGES.concat(CORNERS).forEach(function (a) { GESTURES.push("swipe_" + a); });
   CORNERS.forEach(function (a) { GESTURES.push("hold_" + a); GESTURES.push("double_" + a); });
+  // al centro (0.129.0): doppio tocco e scorrimenti in una direzione. Niente strisce: chi suona passa a down("center")
+  // i tocchi che arrivano alla pagina dentro center() e non su una zona da toccare (i contenuti restano toccabili)
+  var CENTER_DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+  GESTURES.push("double_center");
+  Object.keys(CENTER_DIRS).forEach(function (d) { GESTURES.push("swipe_center_" + d); });
+
+  /** Il punto (pixel) è nella parte centrale dello schermo (lontano dai bordi delle altre gesture)? */
+  function center(x, y, w, h) {
+    return x >= w * 0.12 && x <= w * 0.88 && y >= h * 0.12 && y <= h * 0.88;
+  }
   var HOLD_MS = 1500, TAP_MS = 350, DOUBLE_MS = 450, SWIPE_MS = 1200;
 
   function sizes(w, h) {
@@ -345,7 +361,7 @@
   }
   Gestures.prototype.has = function (k) { return this.list.indexOf(k) >= 0; };
   Gestures.prototype.down = function (area, x, y, t) {
-    this.cur = INWARD[area] ? { area: area, x: x, y: y, t: t, moved: false, done: false } : null;
+    this.cur = INWARD[area] || area === "center" ? { area: area, x: x, y: y, t: t, moved: false, done: false } : null;
     return null;
   };
   Gestures.prototype.move = function (x, y, t) {
@@ -360,7 +376,12 @@
       return self.has("swipe_" + edge) && along >= d && across <= along * 0.7;
     };
     var hit = null;
-    if (CORNERS.indexOf(c.area) >= 0) {
+    if (c.area === "center") {                 // un po' più lungo che dai bordi: al centro si tocca anche per altro
+      Object.keys(CENTER_DIRS).forEach(function (k) {
+        var v = CENTER_DIRS[k], along = dx * v[0] + dy * v[1], across = Math.abs(dx * v[1] + dy * v[0]);
+        if (!hit && self.has("swipe_center_" + k) && along >= d * 1.5 && across <= along * 0.6) { hit = "swipe_center_" + k; }
+      });
+    } else if (CORNERS.indexOf(c.area) >= 0) {
       var v = INWARD[c.area], inX = dx * v[0], inY = dy * v[1];
       if (this.has("swipe_" + c.area) && inX >= d * 0.6 && inY >= d * 0.6 &&
           Math.min(inX, inY) >= Math.max(inX, inY) * 0.4) {
@@ -388,11 +409,13 @@
     this.cur = null;
     if (hit || !c || c.done) { return hit; }
     if (c.moved || t - c.t > TAP_MS) { this.tap = null; return null; }
-    if (this.tap && this.tap.area === c.area && c.t - this.tap.t <= DOUBLE_MS && this.has("double_" + c.area)) {
+    var near = !this.tap || c.area !== "center" ||                      // al centro: due tocchi nello stesso punto
+      Math.abs(c.x - this.tap.x) + Math.abs(c.y - this.tap.y) <= this.s.dist;
+    if (this.tap && this.tap.area === c.area && near && c.t - this.tap.t <= DOUBLE_MS && this.has("double_" + c.area)) {
       this.tap = null;
       return "double_" + c.area;
     }
-    this.tap = { area: c.area, t: t };
+    this.tap = { area: c.area, t: t, x: c.x, y: c.y };
     return null;
   };
 
@@ -407,7 +430,7 @@
     return null;
   }
 
-  return { state: state, Panel: Panel, Laps: Laps, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
+  return { state: state, Panel: Panel, Laps: Laps, PLAYER_ACTIONS: PLAYER_ACTIONS, center: center, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
            hidden: hidden, DURATION_MS: DURATION_MS, EFFECTS: EFFECTS,
            GESTURES: GESTURES, HOLD_MS: HOLD_MS, strips: strips, Gestures: Gestures, gestureAction: gestureAction };
 }));

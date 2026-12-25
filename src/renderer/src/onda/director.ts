@@ -31,7 +31,9 @@
  *
  * Gesture (Onda 0.106.0): conf.gestures [{gesture, action, target}]; strisce trasparenti lungo i bordi e negli angoli
  * sopra tutto (anche sopra le pagine web delle zone), riconoscimento con Gestures di onda-director.js; la gesta fa
- * l'azione di un pulsante della Pulsantiera.
+ * l'azione di un pulsante della Pulsantiera. Al centro (Onda 0.129.0) doppio tocco e scorrimenti, senza strisce: i tocchi
+ * che arrivano al documento nella parte centrale. Azione «player» (identify, settings, config, restart, quit): la fa il
+ * renderer come la barra del player, con il PIN tranne «Identifica».
  */
 import directorSource from './onda-director.js?raw';
 
@@ -286,8 +288,37 @@ function act(d: any) {
   if (res.event) {
     (window as any).ondaAPI?.touchEvent?.(res.event);       // evento touch.zone per le regole, come le zone tocco
   }
+  if (res.player) {
+    console.log(`[ONDA] Azione del player dallo schermo: ${res.player}`);
+    void playerAction?.(res.player);
+  }
   if (res.changed || res.swap) {
     tick();
+  }
+}
+
+// azioni del player (Onda 0.129.0): le fa il renderer, con il PIN come la barra (renderer.ts → setPlayerAction)
+let playerAction: ((name: string) => Promise<void> | void) | null = null;
+export function setPlayerAction(fn: (name: string) => Promise<void> | void) {
+  playerAction = fn;
+}
+
+// gesture al centro (Onda 0.129.0): tocchi che arrivano al documento nella parte centrale (le regioni non toccabili
+// lasciano passare i tocchi; Pulsantiera e zone aperte se li tengono); non si fermano
+let centerG: { g: any; fire: (key: string | null) => void } | null = null;
+function onCenter(kind: 'down' | 'move' | 'up', e: PointerEvent) {
+  if (!centerG) {
+    return;
+  }
+  const { g, fire } = centerG;
+  if (kind === 'down') {
+    const t = e.target as HTMLElement | null;
+    if (lib().center(e.clientX, e.clientY, window.innerWidth, window.innerHeight) &&
+        !t?.closest?.('.onda-gestures, .onda-zone-close, button, a, input, .onda-pin')) {
+      g.down('center', e.clientX, e.clientY, Date.now());
+    }
+  } else if (g.cur && g.cur.area === 'center') {
+    fire(kind === 'move' ? g.move(e.clientX, e.clientY, Date.now()) : g.up(e.clientX, e.clientY, Date.now()));
   }
 }
 
@@ -298,6 +329,7 @@ let gestureTimer: number | undefined;
 function placeGestures() {
   gestureBox?.remove();
   gestureBox = null;
+  centerG = null;
   const list = conf?.gestures || [];
   if (!list.length) {
     return;
@@ -349,9 +381,11 @@ function placeGestures() {
   }
   document.body.appendChild(box);
   gestureBox = box;
+  if (keys.some((k) => k.includes('_center'))) {
+    centerG = { g, fire };
+  }
 }
 
-/** Messaggi delle pagine della Pulsantiera: solo da Onda (origine nella configurazione). */
 /** Il contenuto di una zona è finito (Onda 0.129.0): la chiude se è a tempo con end "content" e si vede adesso. */
 function contentEnded(zoneId: string | undefined) {
   if (!conf || !zoneId || !visibleSince[zoneId]) {
@@ -370,6 +404,7 @@ function onVideoEnded(e: Event) {
   }
 }
 
+/** Messaggi delle pagine della Pulsantiera (e fine delle app): solo da Onda (origine nella configurazione). */
 function onMessage(e: MessageEvent) {
   const d: any = e.data;
   if (!conf || !conf.origin || e.origin !== conf.origin || !d || typeof d !== 'object') {
@@ -427,6 +462,9 @@ export function initDirector() {
   window.setInterval(() => { void loadConf(); }, CONF_MS);
   window.addEventListener('message', onMessage);
   document.addEventListener('ended', onVideoEnded, true);   // «ended» non risale: si prende in cattura
+  document.addEventListener('pointerdown', (e) => onCenter('down', e), true);
+  document.addEventListener('pointermove', (e) => onCenter('move', e), true);
+  document.addEventListener('pointerup', (e) => onCenter('up', e), true);
   window.addEventListener('resize', () => placeGestures());
   document.addEventListener('pointerdown', () => panel?.touch(Date.now()), true);
   window.addEventListener('blur', () => panel?.touch(Date.now()));      // tocco dentro una pagina della zona

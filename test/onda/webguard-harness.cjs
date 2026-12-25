@@ -33,9 +33,9 @@ navigator.geolocation.getCurrentPosition(() => out.geo = "CONCESSA", (e) => out.
 navigator.permissions.query({ name: "geolocation" }).then(p => out.perm = p.state, () => out.perm = "errore");
 // frame about:srcdoc e blob: creati dalla pagina esterna: sono suoi, non del player (quarta revisione)
 const sd = document.createElement("iframe");
-sd.srcdoc = "<script>fetch('http://localhost:9696/info?srcdoc').then(r=>r.text()).then(t=>parent.out.srcdoc=t,()=>parent.out.srcdoc='BLOCCATA')<\/script>";
+sd.srcdoc = "<script>fetch('http://localhost:9696/info?srcdoc').then(r=>r.text()).then(t=>parent.out.srcdoc=t,()=>parent.out.srcdoc='BLOCCATA')<\\/script>";
 document.body.appendChild(sd);
-const bl = URL.createObjectURL(new Blob(["<script>fetch('http://localhost:9696/info?blob').then(r=>r.text()).then(t=>parent.out.blob=t,()=>parent.out.blob='BLOCCATA')<\/script>"], { type: "text/html" }));
+const bl = URL.createObjectURL(new Blob(["<script>fetch('http://localhost:9696/info?blob').then(r=>r.text()).then(t=>parent.out.blob=t,()=>parent.out.blob='BLOCCATA')<\\/script>"], { type: "text/html" }));
 const bf = document.createElement("iframe"); bf.src = bl; document.body.appendChild(bf);
 </script></body>`;
 
