@@ -363,6 +363,8 @@ async function loadConf() {
     const next: Conf = c && Array.isArray(c.zones) && c.zones.length ? c : null;
     if (JSON.stringify(next) !== JSON.stringify(conf)) {
       conf = next;
+      // zone sparite dalla configurazione: la loro comparsa in corso non conta più (niente secondi gonfiati)
+      Object.keys(visibleSince).filter((id) => !conf?.zones.some((z) => z.id === id)).forEach((id) => delete visibleSince[id]);
       console.log(`[ONDA] Composizione: ${conf ? `${conf.zones.length} zone, ${conf.gestures?.length || 0} gesture` :
         'nessuna zona a comparsa'}`);
       placeGestures();

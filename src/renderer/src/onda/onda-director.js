@@ -194,6 +194,10 @@
       if (was) { return { changed: false, zone: z.id, open: true, url: url, swap: swap }; }
       a = "open";
     } else if (a !== "close" && !(a === "toggle" && was)) {
+      if (was && this.shown[z.id]) {                // già aperta con un'app: torna il suo contenuto
+        delete this.shown[z.id];
+        return { changed: false, zone: z.id, open: true, url: "", swap: true };
+      }
       delete this.shown[z.id];                      // aperta dal pulsante normale: il suo contenuto
     }
     var on = a === "open" ? true : a === "close" ? false : !was;
