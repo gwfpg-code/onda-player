@@ -329,6 +329,33 @@ Pulsantiera. Registro: «[ONDA] Gesta swipe_tr». Su Windows `onda-kiosk.ps1` sp
   conta nei report di riproduzione come contenuto a tempo. Il motore non lo può sapere: le regioni nascoste girano
   comunque.
 
+## Permessi, navigazione e download della finestra del player (dalla 4.0.13-onda.35)
+
+Oltre a quanto fatto nella onda.32 (sotto), `onda/webguard.ts` → `installFrameGuards` sulla finestra del player:
+
+- **permessi**: la posizione solo alle pagine del player (renderer `file://`, widget dal server interno), come prima;
+  a una pagina esterna nessun permesso, e anche `navigator.permissions` risponde `denied` (prima la posizione la
+  riceveva qualsiasi frame, comprese le pagine dei siti mostrate nei widget);
+- **la finestra resta sul player**: `will-navigate` verso un indirizzo che non è la pagina del player si annulla. Senza,
+  su uno schermo touch un tocco vale come gesto dell'utente e una pagina esterna può fare `top.location = …`
+  (Chromium lo blocca solo senza gesto) e sostituire il player;
+- **niente download** dalla finestra del player (un chiosco non ha dove salvarli: prima finivano nella cartella
+  Download dell'utente) e niente `<webview>`.
+
+Registro: righe `[ONDA] Pagina esterna: permesso negato …`, `… tentativo di portare via la finestra …`,
+`[ONDA] Download dalla finestra del player bloccato …` (una per sito).
+
+**Viste separate per le pagine esterne: non servono.** Le pagine dei siti nei widget sono iframe di un'altra origine
+e Chromium le fa girare in un processo a parte (isolamento dei siti): una pagina bloccata in un ciclo infinito non
+ferma il player. Provato in Electron vero con un sito ostile (`scripts/test-webguard.sh`, in CI con xvfb): server
+interno irraggiungibile, posizione negata, finestra non portata via neanche con un gesto, download annullato,
+contatore del player che continua mentre la pagina esterna è bloccata per 3 secondi.
+
+**Sandbox della finestra principale: resta spenta.** Il preload (codice di Xibo, `src/shared`) usa `child_process`,
+`crypto` e `util`, che un preload con la sandbox non può caricare: accenderla fermerebbe il player. Le pagine
+esterne non arrivano comunque al preload (`contextIsolation`, origine diversa). Tolto il file rimasto
+`src/preload/index copy.ts`.
+
 ## Marchio del partner (dalla 4.0.13-onda.34, con Onda 0.127.0)
 
 L'hello di Onda risponde con `brand: {name, console}`: il nome del Partner con marchio proprio o del cliente

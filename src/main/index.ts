@@ -20,7 +20,7 @@
  */
 const fs = require('fs/promises');
 const { readFileSync } = require('fs');
-import { installWebGuard } from './onda/webguard';
+import { installFrameGuards, installWebGuard } from './onda/webguard';
 import { createHash } from 'crypto';
 import { installExtension, JQUERY_DEBUGGER } from 'electron-devtools-installer';
 import { app, WebContentsView, BrowserWindow, ipcMain, session, screen } from 'electron';
@@ -959,6 +959,8 @@ const createWindow = async () => {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  // Onda: permessi, navigazione della finestra e download (onda/webguard.ts)
+  installFrameGuards(mainWindow.webContents);
 
   // Finish setting up main before the renderer starts loading.
   await init(mainWindow);
@@ -2063,13 +2065,8 @@ app.whenReady().then(() => {
       }
     });
   });
-  session.defaultSession.setPermissionRequestHandler((_, permission, callback) => {
-    if (permission === 'geolocation') {
-      callback(true); // Approve geolocation permission requests
-    } else {
-      callback(false); // Deny all other permission requests
-    }
-  });
+  // Onda (onda.35): permessi decisi in onda/webguard.ts (installFrameGuards, in createWindow): la posizione solo alle
+  // pagine del player, alle pagine esterne niente
 
   // Install dev tools extension.
   if (is.dev) {

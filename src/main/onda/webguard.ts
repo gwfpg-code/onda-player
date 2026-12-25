@@ -12,8 +12,18 @@
  *      privati: router, stampanti, NAS) anche, come la «Private Network Access» dei browser. Una pagina della rete
  *      della sede (es. il monitor della coda, http://192.168.1.20:9710/sala) può chiamare la rete della sede.
  * Registro: righe "[ONDA] Pagina esterna: richiesta bloccata …" (una per indirizzo, non a ogni ripetizione).
+ *
+ * Dalla 4.0.13-onda.35 (installFrameGuards, sulla finestra del player):
+ *   4. permessi solo alle pagine del player: la posizione (widget meteo e mappe) come prima, a una pagina esterna
+ *      niente (prima la posizione la riceveva qualsiasi frame); anche i controlli (navigator.permissions) dicono no;
+ *   5. la finestra resta sul player: una pagina esterna non può portarla altrove (top.location dopo un tocco sullo
+ *      schermo touch, che vale come gesto dell'utente e supera il blocco di Chromium);
+ *   6. niente download dalla finestra del player (un chiosco non ha dove salvarli) e niente <webview>.
+ * Le pagine esterne girano già in processi separati (isolamento dei siti di Chromium): una pagina che si blocca in
+ * un ciclo infinito non ferma il player (provato in Electron vero, test/onda/webguard-harness.cjs). Per questo non
+ * servono viste separate come quelle dello schermo touch.
  */
-import { session } from 'electron';
+import { session, type Session, type WebContents } from 'electron';
 import { isIP } from 'net';
 
 const PLAYER_ORIGINS = new Set(['http://localhost:9696', 'http://127.0.0.1:9696', 'http://[::1]:9696']);
@@ -109,5 +119,74 @@ export function installWebGuard(ses = session.defaultSession, webContentsId?: nu
       return callback({ cancel: true });
     }
     return callback({});
+  });
+}
+
+/** Pagina del player (renderer, widget e pagine del server interno)? Per i permessi. */
+export function isPlayerUrl(url: string): boolean {
+  return fromPlayer(url || '');
+}
+
+/** Permesso chiesto da una pagina: alle pagine del player come prima (solo la posizione), alle esterne niente. */
+export function permissionAllowed(permission: string, requestingUrl: string): boolean {
+  return !!requestingUrl && isPlayerUrl(requestingUrl) && permission === 'geolocation';
+}
+
+/** Navigazione della finestra del player: resta sulla pagina del player (file:// o il server di sviluppo). */
+export function topNavigationAllowed(url: string, rendererUrl = process.env['ELECTRON_RENDERER_URL'] || ''): boolean {
+  if (url.startsWith('file:')) {
+    return true;
+  }
+  if (rendererUrl) {
+    try {
+      return new URL(url).origin === new URL(rendererUrl).origin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function note(key: string, msg: string) {
+  if (!logged.has(key) && logged.size < 200) {
+    logged.add(key);
+    console.warn(msg);
+  }
+}
+
+const guardedSessions = new WeakSet<Session>();
+const guardedContents = new Set<number>();
+
+/** Con la finestra del player, a ogni sua creazione (punti 4-6 in cima al file). */
+export function installFrameGuards(wc: WebContents, ses: Session = wc.session) {
+  guardedContents.add(wc.id);
+  wc.once('destroyed', () => guardedContents.delete(wc.id));
+  wc.on('will-navigate', (event) => {
+    const url = (event as unknown as { url?: string }).url || '';
+    if (!topNavigationAllowed(url)) {
+      event.preventDefault();
+      note(`nav:${hostOf(url)}`, `[ONDA] Pagina esterna: tentativo di portare via la finestra del player bloccato: ${hostOf(url)}`);
+    }
+  });
+  wc.on('will-attach-webview', (event) => event.preventDefault());
+  if (guardedSessions.has(ses)) {
+    return;
+  }
+  guardedSessions.add(ses);
+  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const url = (details as { requestingUrl?: string })?.requestingUrl || '';
+    const ok = permissionAllowed(permission, url);
+    if (!ok && !isPlayerUrl(url)) {
+      note(`perm:${hostOf(url)}:${permission}`, `[ONDA] Pagina esterna: permesso negato (${permission}): ${hostOf(url)}`);
+    }
+    callback(ok);
+  });
+  // senza un gestore Electron approva tutti i controlli: per le pagine del player resta così
+  ses.setPermissionCheckHandler((_wc, _permission, requestingOrigin) => isPlayerUrl(requestingOrigin));
+  ses.on('will-download', (event, item, source) => {
+    if (!source || guardedContents.has(source.id)) {
+      event.preventDefault();
+      note(`dl:${hostOf(item.getURL())}`, `[ONDA] Download dalla finestra del player bloccato: ${hostOf(item.getURL())}`);
+    }
   });
 }
