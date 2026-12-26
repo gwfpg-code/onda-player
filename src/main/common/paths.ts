@@ -18,6 +18,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
+import { outputNumber } from '../onda/output';
 import { join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 
@@ -43,7 +44,10 @@ export function isSnap(): boolean {
  * keep player data in a subdirectory to avoid mixing with files the migration reads.
  */
 export function getPlayerDataDir(userDataPath: string): string {
-  const dir = isSnap() ? join(process.env.SNAP_USER_COMMON as string, 'player-data') : userDataPath;
+  // Multi display (Onda 0.131.0): nello snap la cartella non dipende da userData, quindi va distinta per uscita
+  const n = outputNumber();
+  const dir = isSnap() ? join(process.env.SNAP_USER_COMMON as string, n > 1 ? `player-data-output-${n}` : 'player-data')
+    : userDataPath;
 
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });

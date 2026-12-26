@@ -23,10 +23,12 @@
  * un ciclo infinito non ferma il player (provato in Electron vero, test/onda/webguard-harness.cjs). Per questo non
  * servono viste separate come quelle dello schermo touch.
  */
+import { filePort } from './output';
 import { session, type Session, type WebContents } from 'electron';
 import { isIP } from 'net';
 
-const PLAYER_ORIGINS = new Set(['http://localhost:9696', 'http://127.0.0.1:9696', 'http://[::1]:9696']);
+// Multi display (Onda 0.131.0): il server interno di questa uscita (9696 + N - 1)
+const PLAYER_ORIGINS = new Set(['localhost', '127.0.0.1', '[::1]'].map((h) => `http://${h}:${filePort()}`));
 const logged = new Set<string>();
 
 /** Origini a cui il server interno risponde con CORS (oltre a file://, che si presenta come "null"). */

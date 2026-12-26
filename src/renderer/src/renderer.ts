@@ -39,7 +39,12 @@ import { DataConnectorManager } from './dataConnector/dataConnectorManager';
 import { initQueueDuck } from './onda/duck';
 import { initDirector, noteWidget, setPlayerAction } from './onda/director';
 
-const APP_HOST = 'http://localhost:9696/files/';
+// Multi display (Onda 0.131.0): ogni uscita ha il suo server interno; la porta arriva nell'indirizzo della pagina
+const FILE_PORT = (() => {
+  const p = Number(new URLSearchParams(window.location.search).get('port'));
+  return Number.isInteger(p) && p >= 9696 && p <= 9703 ? p : 9696;
+})();
+const APP_HOST = `http://localhost:${FILE_PORT}/files/`;
 
 let xlr: IXlr;
 let currentSspAd: SspAdData | null = null;
@@ -354,7 +359,7 @@ export const startApp = async () => {
     },
     icons: {
       // Onda: immagine servita dal player (personalizzabile per cliente), logo Onda di riserva
-      splashScreen: 'http://localhost:9696/onda/splash',
+      splashScreen: `http://localhost:${FILE_PORT}/onda/splash`,
       logo: logo,
     },
     displayTags: config.displayTags ?? {},

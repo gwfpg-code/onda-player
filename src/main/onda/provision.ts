@@ -34,6 +34,8 @@ import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
 import { handleQueueServer, queueReport, startSavedQueueServer } from './queue';
 import { keepDisplayAwake, monitorOff, monitorOn, supported, PowerResult } from './power';
+import { deviceKeyArg, outputNumber } from './output';
+import { syncOutputs } from './outputs';
 
 export type PlayerOpts = { autostart: boolean; window: 'fullscreen' | 'window'; on_top: boolean; reboot_pc: boolean;
   updated_at?: string };
@@ -230,8 +232,11 @@ export async function hello(): Promise<any> {
       body: JSON.stringify({
         hardware_key: hardwareKey, secret: secret(), platform: process.platform,
         version: app.getVersion().includes('onda') ? app.getVersion() : `${app.getVersion()}-onda`, hostname: hostname(), displays,
-        capabilities: [...(supported() ? ['monitor_power', 'power_override'] : []), ...(hasUpdater() ? ['auto_update'] : []),
-          ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot', 'director'], monitor: lastPower,
+        capabilities: [...(supported() && outputNumber() === 1 ? ['monitor_power', 'power_override'] : []),
+          ...(hasUpdater() ? ['auto_update'] : []), ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot',
+          'director', 'outputs'], monitor: lastPower,
+        // Multi display (Onda 0.131.0): uscita N del PC, con la chiave dell'uscita 1
+        device: { key: outputNumber() > 1 ? deviceKeyArg() : hardwareKey, output: outputNumber() },
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch, security: securityReport(), queue_server: queueReport(),
@@ -291,6 +296,7 @@ export async function hello(): Promise<any> {
         }
       }
       // server della coda della sede su questo player (queue.ts): avvia, aggiorna o ferma
+      syncOutputs(c.outputs, hardwareKey, base);   // Multi display: copie per i monitor in più (solo l'uscita 1)
       void handleQueueServer(base, { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secret() }, c.queue_server)
         .catch((e) => console.error('[ONDA] Server della coda', e));
       if (c.update) {
@@ -328,8 +334,8 @@ let lastPower: (PowerResult & { state: string; at: string }) | null = null;
 let hoursTimer: NodeJS.Timeout | null = null;
 
 async function applyHours() {
-  if (powerBusy || !managedByOnda()) {
-    return;
+  if (powerBusy || !managedByOnda() || outputNumber() > 1) {
+    return;                                    // Multi display: i monitor li accende e spegne solo l'uscita 1
   }
   const st = readSettings();
   const want = !forcedOff(st.forced_off) && isOn(normalize(st.hours)) ? 'on' : 'off';

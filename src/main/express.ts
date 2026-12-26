@@ -18,6 +18,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
+import { filePort } from './onda/output';
 import { catalogFile, catalogImage, productPage, productState } from './onda/catalog';
 import { splashFile } from './onda/onda';
 import { splashMode } from './onda/provision';
@@ -39,7 +40,8 @@ import { join, resolve, sep } from 'path';
 import { SCREENSHOT_DIR_NAME } from '../shared/utils/screenshotDirectory';
 
 const cors = (corsImport as any).default ?? corsImport;
-const port = 9696;
+// Multi display (Onda 0.131.0): ogni uscita ha il suo server interno, 9696 + N - 1
+const port = filePort();
 let isListening = false;
 
 /**

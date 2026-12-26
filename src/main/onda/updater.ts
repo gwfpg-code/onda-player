@@ -9,6 +9,7 @@
  *   Windows: %ProgramData%\Onda Player\update — l'aggiornatore chiude il player e lo riavvia nella sessione dell'utente.
  *   Linux:   /var/lib/onda-player/update      — il player resta acceso e si riavvia da solo a installazione finita.
  */
+import { outputNumber } from './output';
 import { app } from 'electron';
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
@@ -33,6 +34,9 @@ export function stageDir(): string {
 
 /** L'installer di Onda ha messo la chiave pubblica (e quindi l'aggiornatore)? Solo allora il player lo dice a Onda. */
 export function hasUpdater(): boolean {
+  if (outputNumber() > 1) {
+    return false;                      // Multi display: aggiorna il PC solo l'uscita 1
+  }
   if (hasUpdaterCache !== null) {
     return hasUpdaterCache;
   }

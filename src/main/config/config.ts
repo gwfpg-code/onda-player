@@ -19,6 +19,7 @@
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
 const fs = require('fs/promises');
+import { deviceKeyArg, outputKey, outputNumber } from '../onda/output';
 import { join } from 'path';
 import { machineId } from 'node-machine-id';
 import { randomUUID } from 'crypto';
@@ -202,12 +203,24 @@ export class Config {
     // Bulk data (library + file store) lives outside the versioned snap data directory so
     // snap refreshes don't duplicate it. See getPlayerDataDir().
     const dataDir = getPlayerDataDir(savePath);
-    this.library = isSnap() ? join(dataDir, 'xibo_library') : join(app.getPath('documents'), 'xibo_library');
+    // Multi display (Onda 0.131.0): ogni uscita scarica nella sua cartella (due download dello stesso file insieme
+    // si rovinerebbero a vicenda); la cache condivisa è un passo successivo
+    const lib = outputNumber() > 1 ? `xibo_library-output-${outputNumber()}` : 'xibo_library';
+    this.library = isSnap() ? join(dataDir, lib) : join(app.getPath('documents'), lib);
     this.dbPath = join(dataDir, 'playerDb.db');
     this.settings = {};
     this.state = state;
     this.state.appVersionCode = this.versionCode;
   };
+
+  /** Chiave nuova: quella della macchina; per l'uscita N di un PC con più monitor <chiave dell'uscita 1>-oN. */
+  private async newHardwareKey(): Promise<string> {
+    const n = outputNumber();
+    if (n > 1) {
+      return outputKey(deviceKeyArg() || (await machineId()).substring(0, 40), n);
+    }
+    return (await machineId()).substring(0, 40);
+  }
 
   async load() {
     console.log(`Loading ${this.savePath}`);
@@ -227,7 +240,7 @@ export class Config {
     const data = await loadSettings(this.savePath);
 
     if (data) {
-      this.hardwareKey = data.hardwareKey ?? (await machineId()).substring(0, 40);
+      this.hardwareKey = data.hardwareKey ?? (await this.newHardwareKey());
       this.cmsUrl = readCmsField(data.cmsUrl);
       this.cmsKey = readCmsField(data.cmsKey);
       this.xmrChannel = data.xmrChannel ?? randomUUID();
@@ -235,7 +248,7 @@ export class Config {
       this.pendingCmsTransfer = data.pendingCmsTransfer ?? null;
       this.proxy = data.proxy ?? null;
     } else {
-      this.hardwareKey = (await machineId()).substring(0, 40);
+      this.hardwareKey = await this.newHardwareKey();
       this.xmrChannel = randomUUID();
       this.macAddress = this.getMacAddress();
 

@@ -15,6 +15,7 @@
  *
  * Il server VNC gira solo durante una sessione. Registro del player: righe "[ONDA] Controllo remoto: …".
  */
+import { outputNumber } from './output';
 import { app } from 'electron';
 import { spawn, execFile, ChildProcess } from 'child_process';
 import { existsSync, writeFileSync, chmodSync, mkdtempSync, rmSync } from 'fs';
@@ -56,6 +57,9 @@ function which(cmd: string): string {
 
 /** Il controllo remoto è possibile qui? (lo dice a Onda con la capacità "remote") */
 export function remoteAvailable(): boolean {
+  if (outputNumber() > 1) {
+    return false;                      // Multi display: il controllo remoto è del PC (uscita 1)
+  }
   if (process.platform === 'win32') {
     return existsSync(tightvnc());
   }

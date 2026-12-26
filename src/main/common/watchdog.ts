@@ -25,6 +25,7 @@
  * whenever it exited. Devices refreshing from that snap would otherwise lose
  * restart-on-crash, so this restores equivalent behaviour in-process.
  */
+import { outputNumber } from '../onda/output';
 import { app, BrowserWindow } from 'electron';
 import { execFile } from 'child_process';
 import { join } from 'path';
@@ -273,6 +274,9 @@ function ensureWindowsAutostartEntry(enabled: boolean): void {
  * platform-appropriate mechanism — Windows and Linux have no autostart primitive in common.
  */
 export function ensureAutostartEntry(enabled = true): void {
+  if (outputNumber() > 1) {
+    return;                       // Multi display: all'avvio parte l'uscita 1, che avvia le altre
+  }
   if (process.platform === 'win32') {
     ensureWindowsAutostartEntry(enabled);
     return;

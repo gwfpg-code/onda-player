@@ -20,6 +20,7 @@
  */
 const fs = require('fs/promises');
 const { readFileSync } = require('fs');
+import { filePort, outputNumber, userDataFor } from './onda/output';
 import { installFrameGuards, installWebGuard } from './onda/webguard';
 import { createHash } from 'crypto';
 import { installExtension, JQUERY_DEBUGGER } from 'electron-devtools-installer';
@@ -107,6 +108,11 @@ import { configureMouse, setMouseEnabled } from './common/mouse';
 // Only one player may run at a time. A second copy (for example when both the Startup shortcut
 // and the autostart entry start one at login) would fight this one over port 9696, the
 // databases and XMR, so it exits and this one is brought to the front instead.
+// Multi display (Onda 0.131.0): una copia per ogni monitor in più (--output=N), con cartella dati propria, quindi
+// anche il suo «single instance lock»: le copie non si fermano a vicenda.
+if (outputNumber() > 1) {
+  app.setPath('userData', userDataFor(app.getPath('userData'), outputNumber()));
+}
 if (!app.requestSingleInstanceLock()) {
   console.log('[MAIN] The player is already running, exiting');
   app.exit(0);
@@ -339,7 +345,9 @@ const loadConfig = async () => {
     // Import identity from a legacy player, if this is a first boot after an in-place
     // upgrade. Must run before config.load(), which would otherwise generate and persist
     // a fresh hardware key and permanently orphan the display in the CMS.
-    await migrateLegacyPlayer(config);
+    if (outputNumber() === 1) {
+      await migrateLegacyPlayer(config);     // le uscite in più non ereditano l'identità di un player vecchio
+    }
 
     await config.load();
 
@@ -971,9 +979,10 @@ const createWindow = async () => {
   });
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
+    mainWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL']}?port=${filePort()}`);
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+    // porta del server interno di questa uscita (Multi display): il renderer la legge dall'indirizzo
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { query: { port: String(filePort()) } });
   }
 };
 
@@ -2039,7 +2048,7 @@ app.whenReady().then(() => {
     // Set these headers on the player's own documents only, leaving third party responses
     // (a site shown in a Webpage widget) with the headers their own server sent.
     const isPlayerContent = details.url.startsWith('file://')
-      || details.url.startsWith('http://localhost:9696')
+      || details.url.startsWith(`http://localhost:${filePort()}/`)
       || (is.dev && Boolean(rendererUrl) && details.url.startsWith(rendererUrl as string));
 
     if (!isPlayerContent) {
@@ -2080,7 +2089,8 @@ app.whenReady().then(() => {
     ensureAutostartEntry(playerOpts().autostart);
   }
   // Onda: se i riavvii del player non bastano, riavvio del computer (impostazione "reboot_pc")
-  setRebootPolicy(() => playerOpts().reboot_pc);
+  // Multi display: un'uscita in più bloccata riavvia solo sé stessa (il supervisore la fa ripartire), mai il PC
+  setRebootPolicy(() => outputNumber() === 1 && playerOpts().reboot_pc);
 
   createWindow().then(() => {
     // Onda: provisioning, sincronizzazione delle impostazioni e PIN per la chiusura

@@ -6,6 +6,7 @@
  * intanto lo schermo resta grigio, perché il renderer chiede i file a quell'altro programma. Qui teniamo lo stato e
  * cerchiamo chi occupa la porta, così Onda lo può dire nella scheda dello schermo (hello › file_server).
  */
+import { filePort } from './output';
 import { execFile } from 'child_process';
 
 export type FileServerStatus = {
@@ -17,7 +18,7 @@ let v6: 'pending' | 'ok' | string = 'pending';
 let owner = '';
 let since = '';
 let looking = false;
-let current: FileServerStatus = { ok: true, port: 9696 };
+let current: FileServerStatus = { ok: true, port: filePort() };
 const listeners: Array<() => void> = [];
 
 /** Avvisami quando lo stato cambia (il provisioning manda subito un hello a Onda). */
