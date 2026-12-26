@@ -17,7 +17,7 @@
  *   onda/splash.<ext>    logo del cliente per la schermata di attesa
  */
 import { handleRemote, remoteAvailable } from './remote';
-import { app, BrowserWindow, ipcMain, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, screen } from 'electron';
 import { execFileSync } from 'child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
@@ -96,18 +96,59 @@ export function engineHeaders(): Record<string, string> {
   return { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secretCache };
 }
 
+/** Protezione del sistema per il segreto (Sicurezza, punto 5; secondo giro del 26 dicembre 2026): solo su Windows,
+ *  con DPAPI legata all'utente di Windows (chi avvia il PC da una chiavetta non la legge). Su Linux no: nei chioschi
+ *  con accesso automatico il portachiavi è chiuso (Electron chiederebbe una password sullo schermo o non decifrerebbe)
+ *  e senza portachiavi cifrerebbe con una chiave fissa; lì il file resta in chiaro (0600) come prima. */
+function osProtection(): boolean {
+  try {
+    return process.platform === 'win32' && safeStorage.isEncryptionAvailable();
+  } catch {
+    return false;
+  }
+}
+
+let secretMem = '';
+
+function writeSecret(s: string) {
+  mkdirSync(join(dataDir(), 'onda'), { recursive: true });
+  const body = osProtection()
+    ? { secret_enc: safeStorage.encryptString(s).toString('base64') }
+    : { secret: s };
+  writeFileSync(identityFile(), JSON.stringify(body), { mode: 0o600 });
+}
+
 function secret(): string {
+  if (secretMem) {
+    return secretMem;
+  }
+  secretMem = readOrCreateSecret();
+  return secretMem;
+}
+
+function readOrCreateSecret(): string {
   try {
     if (existsSync(identityFile())) {
-      const s = JSON.parse(readFileSync(identityFile(), 'utf-8')).secret;
-      if (typeof s === 'string' && s.length >= 32) {
-        return s;
+      const data = JSON.parse(readFileSync(identityFile(), 'utf-8'));
+      if (typeof data.secret_enc === 'string' && data.secret_enc) {
+        const s = safeStorage.decryptString(Buffer.from(data.secret_enc, 'base64'));
+        if (s.length >= 32) {
+          return s;
+        }
+      } else if (typeof data.secret === 'string' && data.secret.length >= 32) {
+        if (osProtection()) {
+          writeSecret(data.secret);          // segreto di prima, in chiaro: da ora cifrato
+        }
+        return data.secret;
       }
     }
-  } catch { /* rigenerato sotto */ }
+  } catch (e) {
+    // segreto cifrato da un altro utente o su un altro PC (disco copiato): non si legge. Si riparte con uno nuovo:
+    // Onda lo rifiuta finché il dispositivo non si rilascia da Onda Admin, come per un player reinstallato.
+    console.error('[ONDA] Identità del player non leggibile, ne creo una nuova', e instanceof Error ? e.message : e);
+  }
   const s = randomBytes(32).toString('hex');
-  mkdirSync(join(dataDir(), 'onda'), { recursive: true });
-  writeFileSync(identityFile(), JSON.stringify({ secret: s }), { mode: 0o600 });
+  writeSecret(s);
   return s;
 }
 
