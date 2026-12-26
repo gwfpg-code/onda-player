@@ -1,3 +1,4 @@
+import { reuseFromSibling } from '../onda/sharedlib';
 import axios from "axios";
 import fs from 'fs';
 import { join } from 'path';
@@ -95,13 +96,19 @@ export async function downloadAndSaveFile(
     const tempPath = `${options.localPath}.${randomUUID()}.part`;
 
     try {
-        console.log(`[FileManager] Downloading: ${file.path}`);
-        const downloaded = await downloadToFile(file.path as string, tempPath);
+        // Onda Multi display: lo stesso file già scaricato da un'altra uscita del PC (non i CSS dei font, che qui
+        // si riscrivono: un collegamento fisso cambierebbe anche quello dell'altra uscita)
+        const reused = file.fileType !== 'fontCss' && !!file.md5
+            && await reuseFromSibling(xiboLibDir, file.saveAs as string, file.md5, tempPath);
+        if (!reused) {
+            console.log(`[FileManager] Downloading: ${file.path}`);
+            const downloaded = await downloadToFile(file.path as string, tempPath);
 
-        // Anything other than the file the CMS listed (a cut-off transfer, or a proxy's error
-        // page sent with a 200) is a failure, and the next collection tries again.
-        if (file.md5 && downloaded.md5 !== file.md5) {
-            throw new Error(`MD5 mismatch, expected ${file.md5} but got ${downloaded.md5} (${downloaded.size} bytes)`);
+            // Anything other than the file the CMS listed (a cut-off transfer, or a proxy's error
+            // page sent with a 200) is a failure, and the next collection tries again.
+            if (file.md5 && downloaded.md5 !== file.md5) {
+                throw new Error(`MD5 mismatch, expected ${file.md5} but got ${downloaded.md5} (${downloaded.size} bytes)`);
+            }
         }
 
         // Rewrite local server URLs in CSS files

@@ -5,10 +5,12 @@
  * il player di sempre; quando Onda chiede più uscite (config.outputs) avvia una copia di sé per ogni monitor in più:
  *   --output=N  --display=N  --device-key=<chiave dell'uscita 1>
  * Ogni copia ha cartella dati propria (userData-output-N, quindi anche il suo «single instance lock»), identità propria
- * (<chiave del PC>-oN), server interno sulla porta 9696+N-1. Monitor, aggiornamenti e controllo remoto sono del PC:
+ * (<chiave del PC>-oN), server interno sulla porta 9696 (uscita 1) o 9710+N (uscite 2…8: 9712–9718, lontano dal
+ * webhook locale 9697 che è già aperto nei firewall delle immagini; sesta revisione). Monitor, aggiornamenti e controllo remoto sono del PC:
  * li fa solo l'uscita 1 (lo spegnimento del monitor su Windows vale per tutti i monitor).
  */
 export const BASE_PORT = 9696;
+export const EXTRA_PORT_BASE = 9710;
 export const MAX_OUTPUTS = 8;
 
 function argValue(argv: string[], name: string): string {
@@ -29,7 +31,12 @@ export function deviceKeyArg(argv: string[] = process.argv): string {
 }
 
 export function filePort(n: number = outputNumber()): number {
-  return BASE_PORT + (n >= 1 && n <= MAX_OUTPUTS ? n - 1 : 0);
+  return n >= 2 && n <= MAX_OUTPUTS ? EXTRA_PORT_BASE + n : BASE_PORT;
+}
+
+/** Porte dei server interni delle uscite: il webhook locale non può usarle. */
+export function isFilePort(port: number): boolean {
+  return port === BASE_PORT || (port >= EXTRA_PORT_BASE + 2 && port <= EXTRA_PORT_BASE + MAX_OUTPUTS);
 }
 
 export function outputKey(deviceKey: string, n: number): string {
@@ -50,4 +57,21 @@ export function childArgs(argv: string[], n: number, deviceKey: string): string[
 export function wantedOutputs(requested: unknown, monitors: number): number {
   const n = Math.floor(Number(requested) || 1);
   return Math.max(1, Math.min(n, MAX_OUTPUTS, Math.max(1, monitors)));
+}
+
+/** Librerie delle altre uscite dello stesso PC (secondo giro del 26 dicembre 2026): stessa cartella, nome
+ *  xibo_library (uscita 1) o xibo_library-output-N. Servono a non riscaricare un file che un'altra uscita ha già. */
+export function siblingLibraries(lib: string, max: number = MAX_OUTPUTS): string[] {
+  const m = /^(.*xibo_library)(?:-output-([2-8]))?$/.exec(lib.replace(/[\\/]+$/, ''));
+  if (!m) {
+    return [];
+  }
+  const own = Number(m[2] || 1);
+  const out: string[] = [];
+  for (let n = 1; n <= max; n++) {
+    if (n !== own) {
+      out.push(n === 1 ? m[1] : `${m[1]}-output-${n}`);
+    }
+  }
+  return out;
 }

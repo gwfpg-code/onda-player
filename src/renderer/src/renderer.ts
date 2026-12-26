@@ -42,7 +42,7 @@ import { initDirector, noteWidget, setPlayerAction } from './onda/director';
 // Multi display (Onda 0.131.0): ogni uscita ha il suo server interno; la porta arriva nell'indirizzo della pagina
 const FILE_PORT = (() => {
   const p = Number(new URLSearchParams(window.location.search).get('port'));
-  return Number.isInteger(p) && p >= 9696 && p <= 9703 ? p : 9696;
+  return Number.isInteger(p) && (p === 9696 || (p >= 9712 && p <= 9718)) ? p : 9696;
 })();
 const APP_HOST = `http://localhost:${FILE_PORT}/files/`;
 

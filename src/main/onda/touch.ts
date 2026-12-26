@@ -84,10 +84,10 @@ window.render=function(st){mode=st.mode;zones=st.zones||[];pages=st.pages.length
  if(p.dataset.k!==JSON.stringify(st.pages)){p.dataset.k=JSON.stringify(st.pages);p.innerHTML='';
   (st.pages.length>1?st.pages:[]).forEach(function(l,i){var b=document.createElement('button');b.textContent=l;b.onclick=function(){say('page:'+i)};p.appendChild(b)})}
  [].forEach.call(p.children,function(b,i){b.classList.toggle('on',i===st.page)})};
-function zoneAt(x,y){for(var i=0;i<zones.length;i++){var z=zones[i];if(x>=z.left&&x<=z.left+z.width&&y>=z.top&&y<=z.top+z.height){return i}}return -1}
+function zoneAt(x,y){var out=[];for(var i=0;i<zones.length;i++){var z=zones[i];if(x>=z.left&&x<=z.left+z.width&&y>=z.top&&y<=z.top+z.height){out.push(i)}}return out}
 function ripple(x,y){var r=document.createElement('div');r.className='rip';r.style.left=x+'px';r.style.top=y+'px';document.body.appendChild(r);setTimeout(function(){r.remove()},700)}
 document.addEventListener('pointerdown',function(e){if(mode!=='idle'){say('activity');return}
- var i=zoneAt(e.clientX/innerWidth,e.clientY/innerHeight);if(i>=0){ripple(e.clientX,e.clientY);say('zone:'+i)}else if(pages){say('open')}},true);
+ var i=zoneAt(e.clientX/innerWidth,e.clientY/innerHeight);if(i.length){ripple(e.clientX,e.clientY);say('zone:'+i.join(','))}else if(pages){say('open')}},true);
 document.getElementById('back').onclick=function(){say('back')};document.getElementById('close').onclick=function(){say('close')};
 document.getElementById('stay').onclick=function(){say('activity')};
 </script></body></html>`;
@@ -288,14 +288,17 @@ let lastZone = { name: '', at: 0 };
 const zoneTaps: any[] = [];          // per le prove automatiche
 
 /** Tocco in una zona: evento touch.zone della fonte che lo accetta, eseguito qui (come lo scanner). */
-export function zoneTap(i: number) {
-  const z = conf?.zones?.[i];
-  if (!z || sess || !hoursOn()) {
+export function zoneTap(hit: number | string) {
+  // le zone sotto il dito, dall'alto (sesta revisione): conta la prima attiva adesso; una zona legata a un altro
+  // contenuto (Onda 0.131.0) lascia passare il tocco a quelle sotto
+  const all = String(hit).split(',').map(Number).map((n) => conf?.zones?.[n]).filter(Boolean);
+  if (!all.length || sess || !hoursOn()) {
     return;
   }
-  // zona legata a un contenuto (Onda 0.131.0): fuori dal suo contenuto il tocco non fa niente
-  if (!touchLib().zoneActive(z, { widget: currentLoopWidget() || null })) {
-    zoneTaps.push({ zone: z.name, result: 'not_on_air' });
+  const cur = { widget: currentLoopWidget() || null };
+  const z = all.find((x: any) => touchLib().zoneActive(x, cur));
+  if (!z) {
+    zoneTaps.push({ zone: all[0].name, result: 'not_on_air' });
     return;
   }
   touchZoneEvent(z.name);
@@ -358,7 +361,7 @@ export function attachTouch(w: BrowserWindow, forwardKeys?: (event: Electron.Eve
         browse.webContents.navigationHistory.goBack();
       }
     } else if (cmd.startsWith('zone:')) {
-      zoneTap(Number(cmd.slice(5)));
+      zoneTap(cmd.slice(5));
     } else if (cmd.startsWith('page:')) {
       activity();
       load(Number(cmd.slice(5)));

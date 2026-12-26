@@ -248,7 +248,8 @@ export async function hello(): Promise<any> {
           ...(hasUpdater() ? ['auto_update'] : []), ...(remoteAvailable() ? ['remote'] : []), 'identify', 'reboot',
           'director', 'outputs'], monitor: lastPower,
         // Multi display (Onda 0.131.0): uscita N del PC, con la chiave dell'uscita 1
-        device: { key: outputNumber() > 1 ? deviceKeyArg() : hardwareKey, output: outputNumber() },
+        device: { key: outputNumber() > 1 ? deviceKeyArg() : hardwareKey, output: outputNumber(),
+          ...(outputNumber() > 1 ? { secret: process.env.ONDA_DEVICE_SECRET || '' } : {}) },
         update: updateReport(), file_server: fileServerStatus(), playback: playbackReport(),
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch, security: securityReport(), queue_server: queueReport(),
@@ -308,7 +309,7 @@ export async function hello(): Promise<any> {
         }
       }
       // server della coda della sede su questo player (queue.ts): avvia, aggiorna o ferma
-      syncOutputs(c.outputs, hardwareKey, base);   // Multi display: copie per i monitor in più (solo l'uscita 1)
+      syncOutputs(c.outputs, hardwareKey, base, secret());   // Multi display: copie per i monitor in più (solo l'uscita 1)
       void handleQueueServer(base, { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secret() }, c.queue_server)
         .catch((e) => console.error('[ONDA] Server della coda', e));
       if (c.update) {

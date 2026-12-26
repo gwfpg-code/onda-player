@@ -170,11 +170,23 @@ setInterval(() => {
 // Axios interceptors
 axios.interceptors.request.use(req => {
   // Motore, livello 2 (Onda 0.131.0): l'identità di Onda Player su ogni richiesta al motore (XMDS e file)
+  // sesta revisione: solo in https (il livello 2 è sull'edge, sempre https) e mai dopo un rinvio verso un altro
+  // indirizzo (follow-redirects toglie da solo solo Authorization e Cookie)
   const cms = (config.cmsUrl || '').replace(/\/+$/, '');
-  if (cms && typeof req.url === 'string' && (req.url === cms || req.url.startsWith(cms + '/'))) {
+  if (cms.startsWith('https://') && typeof req.url === 'string' && (req.url === cms || req.url.startsWith(cms + '/'))) {
     for (const [k, v] of Object.entries(engineHeaders())) {
       req.headers.set(k, v);
     }
+    const origin = new URL(cms).host;
+    req.beforeRedirect = (options: Record<string, any>) => {
+      if (options.host !== origin && options.hostname !== origin.split(':')[0]) {
+        for (const h of Object.keys(options.headers || {})) {
+          if (/^x-onda-/i.test(h)) {
+            delete options.headers[h];
+          }
+        }
+      }
+    };
   }
   console.log('[HTTP →]', { method: req.method, url: req.url });
   return req;

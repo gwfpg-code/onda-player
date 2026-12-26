@@ -76,12 +76,14 @@
     return out;
   }
 
-  /** Zona toccata (x, y in frazioni dello schermo) o null. */
-  function zoneAt(cfg, x, y) {
+  /** Zona toccata (x, y in frazioni dello schermo) o null. Con cur (contenuto in onda, vedi zoneActive) solo le zone
+   *  attive adesso: una zona legata a un altro contenuto lascia passare il tocco a quelle sotto (sesta revisione). */
+  function zoneAt(cfg, x, y, cur) {
     var zs = (cfg && cfg.zones) || [];
     for (var i = 0; i < zs.length; i++) {
       var z = zs[i];
-      if (x >= z.left && x <= z.left + z.width && y >= z.top && y <= z.top + z.height) { return z; }
+      if (x >= z.left && x <= z.left + z.width && y >= z.top && y <= z.top + z.height &&
+          (cur === undefined || zoneActive(z, cur))) { return z; }
     }
     return null;
   }

@@ -12,6 +12,7 @@
  * ammesso dalla fonte, tipo non ammesso, altro schermo · 400 JSON o dati non validi · 200 doppione · 202 accettato.
  * Il server interno del player (porta 9696, POST /trigger) resta solo su localhost.
  */
+import { isFilePort } from './output';
 import { createHash, timingSafeEqual } from 'crypto';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'http';
 import { BlockList, isIP } from 'net';
@@ -187,7 +188,7 @@ export function applyLocalWebhook(cfg: any) {
     console.log('[ONDA] Webhook locale spento');
   }
   current = want;
-  if (!want.enabled || !(want.port >= 1024 && want.port <= 65535) || want.port === 9696) {
+  if (!want.enabled || !(want.port >= 1024 && want.port <= 65535) || isFilePort(want.port)) {
     return;
   }
   const srv = createServer((req, res) => {

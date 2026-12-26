@@ -12,6 +12,7 @@ const timers = new Map<number, NodeJS.Timeout>();
 let want = 1;
 let deviceKey = '';
 let ondaUrl = '';
+let deviceSecret = '';
 let quitting = false;
 
 function start(n: number) {
@@ -19,7 +20,7 @@ function start(n: number) {
     return;
   }
   const child = spawn(process.execPath, childArgs(process.argv, n, deviceKey),
-    { stdio: 'ignore', detached: false, env: { ...process.env, ONDA_URL: ondaUrl } });
+    { stdio: 'ignore', detached: false, env: { ...process.env, ONDA_URL: ondaUrl, ONDA_DEVICE_SECRET: deviceSecret } });
   children.set(n, child);
   console.log(`[ONDA] Multi display: avviata l'uscita ${n} (pid ${child.pid})`);
   child.on('exit', (code) => {
@@ -43,12 +44,15 @@ function stop(n: number) {
 }
 
 /** Dalla configurazione di Onda (config.outputs): quante uscite tenere accese. Solo nell'uscita 1. */
-export function syncOutputs(requested: unknown, key: string, url: string) {
-  if (outputNumber() !== 1 || !key || !url) {
+export function syncOutputs(requested: unknown, key: string, url: string, secret: string) {
+  if (outputNumber() !== 1 || !key || !url || !secret) {
     return;
   }
   deviceKey = key;
   ondaUrl = url;
+  // sesta revisione: la copia dimostra a Onda di essere di questo PC con il segreto dell'uscita 1, che passa
+  // nell'ambiente (leggibile solo dallo stesso utente), mai negli argomenti (visibili a tutti in ps)
+  deviceSecret = secret;
   want = wantedOutputs(requested, screen.getAllDisplays().length);
   for (let n = 2; n <= 8; n++) {
     if (n <= want) {
