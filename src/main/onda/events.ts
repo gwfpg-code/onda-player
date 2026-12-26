@@ -85,6 +85,12 @@ function ctx() {
 
 /** Lo stato cambia solo quando parte un contenuto del loop: tra due contenuti obbligatori di fila la reazione
  * continua ad aspettare (partirebbe sopra il secondo), e parte quando arriva un contenuto non obbligatorio. */
+let loopWidget = 0;
+/** Widget del loop in onda adesso nella principale (0 se non si sa ancora). */
+export function currentLoopWidget() {
+  return loopWidget;
+}
+
 function onWidget(phase: string, widgetId: number) {
   if (phase === 'start') {
     notePlay();
@@ -95,6 +101,7 @@ function onWidget(phase: string, widgetId: number) {
     }
   }
   if (phase === 'start' && loopIds.has(widgetId)) {
+    loopWidget = widgetId;                         // zone tocco legate a un contenuto (Onda 0.131.0)
     const on = mandatoryIds.has(widgetId);
     if (on !== mandatoryOn) {
       console.log(`[ONDA] Eventi: contenuto obbligatorio della Direzione ${on ? 'in onda' : 'finito'}`);

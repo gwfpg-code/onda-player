@@ -65,7 +65,13 @@
       h = Math.min(h, 1 - t);
       if (w < 0.02 || h < 0.02) { return; }
       seen[name.toLowerCase()] = true;
-      out.push({ name: name, left: l, top: t, width: w, height: h });
+      var zone = { name: name, left: l, top: t, width: w, height: h };
+      // Onda 0.131.0: zona legata a un contenuto (chiave del loop; widget del motore per Onda Player)
+      if (z.content) {
+        zone.content = String(z.content).slice(0, 80);
+        zone.widgets = (Array.isArray(z.widgets) ? z.widgets : []).map(Number).filter(function (n) { return n > 0; }).slice(0, 50);
+      }
+      out.push(zone);
     });
     return out;
   }
@@ -78,6 +84,17 @@
       if (x >= z.left && x <= z.left + z.width && y >= z.top && y <= z.top + z.height) { return z; }
     }
     return null;
+  }
+
+  /**
+   * La zona risponde adesso? Sempre, se non è legata a un contenuto; altrimenti solo mentre quel contenuto è in onda
+   * nella principale: cur = {key} (Onda Player Web) o {widget} (Onda Player). Fuori dal suo contenuto il tocco nella
+   * zona non fa niente (Onda 0.131.0).
+   */
+  function zoneActive(z, cur) {
+    if (!z || !z.content) { return !!z; }
+    if (!cur) { return false; }
+    return (cur.key != null && cur.key === z.content) || (cur.widget != null && (z.widgets || []).indexOf(Number(cur.widget)) >= 0);
   }
 
   /** Configurazione pulita, o null se la modalità touch è spenta o non ha né pagine né zone valide. */
@@ -141,6 +158,6 @@
   }
 
   return { normalize: normalize, allowed: allowed, host: host, cleanDomain: cleanDomain, Session: Session,
-           countdownText: countdownText, zoneAt: zoneAt, zoneName: zoneName, DEFAULTS: DEFAULTS, MAX_PAGES: MAX_PAGES,
+           countdownText: countdownText, zoneAt: zoneAt, zoneActive: zoneActive, zoneName: zoneName, DEFAULTS: DEFAULTS, MAX_PAGES: MAX_PAGES,
            MAX_ZONES: MAX_ZONES };
 }));

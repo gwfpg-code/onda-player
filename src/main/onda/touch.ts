@@ -21,7 +21,7 @@
  */
 import { randomBytes } from 'crypto';
 import { BrowserWindow, WebContentsView, session } from 'electron';
-import { currentPackage, executeLocal } from './events';
+import { currentLoopWidget, currentPackage, executeLocal } from './events';
 import touchSource from './onda-touch.js?raw';
 import { isOn, normalize as normalizeHours } from './hours';
 import { readSettings } from './provision';
@@ -291,6 +291,11 @@ const zoneTaps: any[] = [];          // per le prove automatiche
 export function zoneTap(i: number) {
   const z = conf?.zones?.[i];
   if (!z || sess || !hoursOn()) {
+    return;
+  }
+  // zona legata a un contenuto (Onda 0.131.0): fuori dal suo contenuto il tocco non fa niente
+  if (!touchLib().zoneActive(z, { widget: currentLoopWidget() || null })) {
+    zoneTaps.push({ zone: z.name, result: 'not_on_air' });
     return;
   }
   touchZoneEvent(z.name);
