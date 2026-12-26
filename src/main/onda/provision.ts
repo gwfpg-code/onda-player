@@ -84,6 +84,18 @@ function writeSettings(patch: OndaSettings) {
   writeFileSync(settingsFile(), JSON.stringify(merged, null, 2));
 }
 
+let secretCache = '';
+
+/** Motore, livello 2 (Onda 0.131.0): identità del player sulle richieste al motore (XMDS e file), che l'edge fa
+ *  controllare a Onda prima di passarle a Xibo. Vuote finché il player non è collegato a Onda. */
+export function engineHeaders(): Record<string, string> {
+  if (!hardwareKey || !ondaUrl()) {
+    return {};
+  }
+  secretCache = secretCache || secret();
+  return { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secretCache };
+}
+
 function secret(): string {
   try {
     if (existsSync(identityFile())) {

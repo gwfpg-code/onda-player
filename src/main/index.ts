@@ -26,7 +26,7 @@ import { createHash } from 'crypto';
 import { installExtension, JQUERY_DEBUGGER } from 'electron-devtools-installer';
 import { app, WebContentsView, BrowserWindow, ipcMain, session, screen } from 'electron';
 import { describeDisplays, targetDisplay } from './onda/onda';
-import { guardWindow, initOnda, playerOpts } from './onda/provision';
+import { engineHeaders, guardWindow, initOnda, playerOpts } from './onda/provision';
 import { initEvents } from './onda/events';
 import { stopRemote } from './onda/remote';
 import { attachScanner, scannerKey } from './onda/scanner';
@@ -169,6 +169,13 @@ setInterval(() => {
 
 // Axios interceptors
 axios.interceptors.request.use(req => {
+  // Motore, livello 2 (Onda 0.131.0): l'identità di Onda Player su ogni richiesta al motore (XMDS e file)
+  const cms = (config.cmsUrl || '').replace(/\/+$/, '');
+  if (cms && typeof req.url === 'string' && (req.url === cms || req.url.startsWith(cms + '/'))) {
+    for (const [k, v] of Object.entries(engineHeaders())) {
+      req.headers.set(k, v);
+    }
+  }
   console.log('[HTTP →]', { method: req.method, url: req.url });
   return req;
 });
