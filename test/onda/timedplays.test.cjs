@@ -18,3 +18,15 @@ test('comparse: controllate, al massimo MAX, tolte solo quelle mandate', () => {
   assert.strictEqual(T.timedReport().length, T.MAX);
   assert.strictEqual(T.timedReport()[T.MAX - 1].zone, 'z' + (T.MAX + 19));
 });
+
+test('intervalli coperti (Onda 0.131.0): controllati, tolti solo quelli mandati', () => {
+  T.addCoverSpan({ start: '2026-12-26T10:00:00Z', end: '2026-12-26T10:00:30Z' });
+  T.addCoverSpan({ start: '2026-12-26T10:01:00Z', end: '2026-12-26T10:00:00Z' });   // fine prima dell'inizio
+  T.addCoverSpan({ start: 'boh', end: '2026-12-26T10:00:00Z' });
+  T.addCoverSpan(null);
+  const sent = T.coverReport();
+  assert.deepStrictEqual(sent, [{ start: '2026-12-26T10:00:00Z', end: '2026-12-26T10:00:30Z' }]);
+  T.addCoverSpan({ start: '2026-12-26T11:00:00Z', end: '2026-12-26T11:00:05Z' });
+  T.coverSent(sent);
+  assert.deepStrictEqual(T.coverReport(), [{ start: '2026-12-26T11:00:00Z', end: '2026-12-26T11:00:05Z' }]);
+});

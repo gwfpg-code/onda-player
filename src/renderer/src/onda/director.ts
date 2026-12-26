@@ -96,6 +96,20 @@ function notePlays(st: any) {
   }
 }
 
+/** Zona interattiva sopra la principale (Onda 0.131.0): intervallo al processo principale, per i «coperti». */
+let coverSince = 0;
+function noteCover(on: boolean) {
+  const now = Date.now();
+  if (on && !coverSince) {
+    coverSince = now;
+  } else if (!on && coverSince) {
+    if (now - coverSince >= 1000) {
+      (window as any).ondaAPI?.coverSpan?.({ start: new Date(coverSince).toISOString(), end: new Date(now).toISOString() });
+    }
+    coverSince = 0;
+  }
+}
+
 function lib() {
   if (!Dir) {
     const module: any = { exports: {} };
@@ -207,6 +221,7 @@ function tick() {
   window.clearTimeout(timer);
   if (!conf || !conf.zones.length) {
     lastState = null;
+    noteCover(false);
     return;
   }
   panel = panel || new (lib().Panel)();
@@ -231,6 +246,7 @@ function tick() {
   }
   lastState = st;
   notePlays(st);
+  noteCover(!!D.covered?.(conf.zones, st));
   apply(true);
   timer = window.setTimeout(tick, holding || Object.keys(panel.opened).length ? 1000 : lastState.next);
 }

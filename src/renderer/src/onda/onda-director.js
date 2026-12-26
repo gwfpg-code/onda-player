@@ -197,6 +197,26 @@
     return { main: cur, zones: out, next: next };
   }
 
+  /**
+   * 0.131.0 (contenuti «coperti» nei report, decisione dell'utente del 26 dicembre 2026): una zona aperta da un
+   * pulsante o da una gesta (mode "manual"), che si sovrappone (push "overlay") e copre almeno metà della principale.
+   * Le zone a tempo non contano: sono programmate, non interattive. st = state(...).
+   */
+  var COVER_SHARE = 0.5;
+  function covered(zones, st) {
+    if (!st || !st.main) { return false; }
+    var m = st.main, area = m.width * m.height;
+    if (area <= 0) { return false; }
+    return (zones || []).some(function (z) {
+      if (z.kind === "main" || show(z).mode !== "manual" || show(z).push !== "overlay") { return false; }
+      var v = st.zones && st.zones[z.id];
+      if (!v || !v.visible) { return false; }
+      var r = z.rect, w = Math.min(right(r), right(m)) - Math.max(r.left, m.left);
+      var h = Math.min(bottom(r), bottom(m)) - Math.max(r.top, m.top);
+      return w > 0 && h > 0 && (w * h) / area >= COVER_SHARE - 1e-9;
+    });
+  }
+
   /** Scala uniforme (il contenuto non si deforma) e spostamento, in frazioni dello schermo, da from a to. */
   function transform(from, to) {
     var k = Math.min(to.width / from.width, to.height / from.height, 1);
@@ -430,7 +450,7 @@
     return null;
   }
 
-  return { state: state, Panel: Panel, Laps: Laps, PLAYER_ACTIONS: PLAYER_ACTIONS, center: center, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
+  return { state: state, covered: covered, COVER_SHARE: COVER_SHARE, Panel: Panel, Laps: Laps, PLAYER_ACTIONS: PLAYER_ACTIONS, center: center, byName: byName, ACTIONS: ACTIONS, timing: timing, show: show, side: side, shrinkRect: shrinkRect, transform: transform,
            hidden: hidden, DURATION_MS: DURATION_MS, EFFECTS: EFFECTS,
            GESTURES: GESTURES, HOLD_MS: HOLD_MS, strips: strips, Gestures: Gestures, gestureAction: gestureAction };
 }));

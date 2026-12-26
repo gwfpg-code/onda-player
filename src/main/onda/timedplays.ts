@@ -31,3 +31,29 @@ export function timedReport() {
 export function timedSent(sent: Array<unknown>) {
   pending = pending.filter((x) => !sent.includes(x));
 }
+
+/*
+ * Intervalli «coperti» (Onda 0.131.0): una zona aperta da un pulsante o da una gesta copriva la principale. Il regista
+ * li segnala alla chiusura ({start, end}); Onda li incrocia con le riproduzioni del motore e nei report segna i
+ * contenuti coperti (decisione dell'utente del 26 dicembre 2026). Stesso giro: nell'hello (covered), poi via.
+ */
+let covers: Array<{ start: string; end: string }> = [];
+
+export function addCoverSpan(r: any) {
+  const ok = (v: any) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+  if (!ok(r?.start) || !ok(r?.end) || Date.parse(r.end) <= Date.parse(r.start)) {
+    return;
+  }
+  covers.push({ start: r.start.slice(0, 40), end: r.end.slice(0, 40) });
+  if (covers.length > MAX) {
+    covers = covers.slice(-MAX);
+  }
+}
+
+export function coverReport() {
+  return covers.slice();
+}
+
+export function coverSent(sent: Array<unknown>) {
+  covers = covers.filter((x) => !sent.includes(x));
+}

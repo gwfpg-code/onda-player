@@ -28,7 +28,7 @@ import { dataDir, orderedDisplays } from './onda';
 import { forcedOff, isOn, normalize } from './hours';
 import { identifyHtml, identifySeconds } from './identify';
 import { applyTouchConfig, buttonEvent, touchReport, touchSent } from './touch';
-import { addTimedPlay, timedReport, timedSent } from './timedplays';
+import { addCoverSpan, addTimedPlay, coverReport, coverSent, timedReport, timedSent } from './timedplays';
 import { handleOffer, hasUpdater, securityReport, updateReport } from './updater';
 import { fileServerStatus, onFileServerChange } from './fileserver';
 import { playbackReport } from './playback';
@@ -222,6 +222,7 @@ export async function hello(): Promise<any> {
   }));
   const sentTouch = touchReport();             // navigazioni dello schermo touch dall'ultimo contatto riuscito
   const sentTimed = timedReport();             // comparse dei contenuti a tempo (Onda 0.127.0)
+  const sentCover = coverReport();             // zone interattive sopra la principale (Onda 0.131.0)
   try {
     const res = await fetch(`${base}/api/player/hello`, {
       method: 'POST',
@@ -235,6 +236,7 @@ export async function hello(): Promise<any> {
         player_opts: readSettings().player_opts?.updated_at ? playerOpts() : undefined, startup: startupInfo(),
         touch: sentTouch, security: securityReport(), queue_server: queueReport(),
         timed_plays: sentTimed.length ? sentTimed : undefined,
+        covered: sentCover.length ? sentCover : undefined,
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -246,6 +248,7 @@ export async function hello(): Promise<any> {
     lastStatus = { ...body, url: base };
     touchSent(sentTouch);
     timedSent(sentTimed);
+    coverSent(sentCover);
     const b = cleanBrand(body.brand);
     if (b && (b.name !== readSettings().brand?.name || b.console !== readSettings().brand?.console)) {
       writeSettings({ brand: b });
@@ -476,6 +479,7 @@ export function initOnda(opts: { hardwareKey: string; configured: boolean; reapp
   ipcMain.handle('onda-composition', () => readSettings().composition ?? null);
   ipcMain.on('onda-touch-event', (_e, name: string) => buttonEvent(String(name || '').slice(0, 80)));
   ipcMain.on('onda-timed-play', (_e, r: any) => addTimedPlay(r));
+  ipcMain.on('onda-cover-span', (_e, r: any) => addCoverSpan(r));
   ipcMain.handle('onda-identify', () => identify());
   ipcMain.handle('onda-quit', (_e, pin: string) => {
     if (!checkPin(pin)) {

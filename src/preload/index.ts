@@ -158,4 +158,5 @@ contextBridge.exposeInMainWorld('ondaAPI', {
   touchEvent: (name: string) => ipcRenderer.send('onda-touch-event', String(name).slice(0, 80)),
   // zone a tempo: comparse per i report (Onda 0.127.0)
   timedPlay: (r: any) => ipcRenderer.send('onda-timed-play', r),
+  coverSpan: (r: any) => ipcRenderer.send('onda-cover-span', r),
 });
