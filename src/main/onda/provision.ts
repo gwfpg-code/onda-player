@@ -20,7 +20,7 @@ import { handleRemote, remoteAvailable } from './remote';
 import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, screen } from 'electron';
 import { execFileSync } from 'child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { hostname } from 'os';
 import { join } from 'path';
 import { cleanBrand } from './brand';
@@ -146,6 +146,9 @@ function readOrCreateSecret(): string {
     // segreto cifrato da un altro utente o su un altro PC (disco copiato): non si legge. Si riparte con uno nuovo:
     // Onda lo rifiuta finché il dispositivo non si rilascia da Onda Admin, come per un player reinstallato.
     console.error('[ONDA] Identità del player non leggibile, ne creo una nuova', e instanceof Error ? e.message : e);
+    try {
+      copyFileSync(identityFile(), `${identityFile()}.illeggibile`);     // per l'assistenza: non si perde
+    } catch { /* niente da salvare */ }
   }
   const s = randomBytes(32).toString('hex');
   writeSecret(s);
