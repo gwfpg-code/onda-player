@@ -18,6 +18,11 @@ test("permessi: la posizione solo alle pagine del player", () => {
   assert.ok(G.permissionAllowed("geolocation", "file:///opt/onda/renderer/index.html"));
   assert.ok(G.permissionAllowed("geolocation", "http://localhost:9696/layout/1"));
   assert.ok(!G.permissionAllowed("geolocation", "https://sito.example/"));
+  // sorgente locale (secondo giro del 26 dicembre 2026): la videocamera solo alla sua pagina del server interno
+  assert.ok(G.permissionAllowed("media", "http://127.0.0.1:9696/onda/capture?label=USB&audio=0"));
+  assert.ok(!G.permissionAllowed("media", "http://127.0.0.1:9696/layout/1"));
+  assert.ok(!G.permissionAllowed("media", "https://sito.example/onda/capture"));
+  assert.ok(!G.permissionAllowed("media", "http://127.0.0.1:9712/onda/capture"));     // porta di un'altra uscita
   assert.ok(!G.permissionAllowed("media", "file:///opt/onda/renderer/index.html"));
   assert.ok(!G.permissionAllowed("notifications", "https://sito.example/"));
   assert.ok(!G.permissionAllowed("geolocation", ""));

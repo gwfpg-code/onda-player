@@ -1,0 +1,62 @@
+/*
+ * Onda Player - sorgente locale (secondo giro del 26 dicembre 2026; AGPLv3, come il progetto originale).
+ *
+ * App «Sorgente locale» di Onda: il video di una scheda di acquisizione HDMI o di una chiavetta video collegata al PC.
+ * Onda mette nel layout l'indirizzo http://127.0.0.1:<porta>/onda/capture?label=…&audio=0|1&fit=contain|cover
+ * (pagina di questo server interno, anche senza rete). La pagina sceglie il dispositivo il cui nome contiene «label»
+ * (vuoto: il primo), lo mostra a tutta la zona e riprova da sola se il dispositivo si stacca o non c'è ancora.
+ * Il permesso di usare la videocamera lo ha solo questa pagina (webguard.ts captureAllowed).
+ */
+export function capturePage(): string {
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Sorgente locale</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+video{width:100%;height:100%;display:block;object-fit:contain}video.cover{object-fit:cover}
+#msg{position:absolute;inset:auto 0 8%;text-align:center;color:#ddd;font:600 2.2vmin system-ui,sans-serif;
+padding:0 6%}</style></head><body><video autoplay playsinline></video><div id="msg"></div>
+<script src="/onda/capture.js"></script></body></html>`;
+}
+
+export const CAPTURE_SCRIPT = `(function () {
+  var q = new URLSearchParams(location.search);
+  var label = (q.get('label') || '').toLowerCase(), audio = q.get('audio') === '1';
+  var video = document.querySelector('video'), msg = document.getElementById('msg'), stream = null, timer = null;
+  if (q.get('fit') === 'cover') { video.className = 'cover'; }
+  video.muted = !audio;
+  function say(t) { msg.textContent = t || ''; }
+  function stop() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+  function retry(t) { stop(); say(t); clearTimeout(timer); timer = setTimeout(start, 10000); }
+  function open(deviceId) {
+    var v = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    if (deviceId) { v.deviceId = { exact: deviceId }; }
+    return navigator.mediaDevices.getUserMedia({ video: v, audio: audio });
+  }
+  function start() {
+    clearTimeout(timer);
+    open(null).then(function (s) {
+      stream = s;
+      if (!label) { return s; }
+      return navigator.mediaDevices.enumerateDevices().then(function (all) {
+        var cams = all.filter(function (d) { return d.kind === 'videoinput'; });
+        var want = cams.filter(function (d) { return d.label.toLowerCase().indexOf(label) >= 0; })[0];
+        if (!want) { throw new Error('Sorgente «' + q.get('label') + '» non trovata. Collegate: ' +
+          (cams.map(function (d) { return d.label; }).join(', ') || 'nessuna')); }
+        var cur = s.getVideoTracks()[0];
+        if (cur && cur.getSettings().deviceId === want.deviceId) { return s; }
+        stop();
+        return open(want.deviceId).then(function (s2) { stream = s2; return s2; });
+      });
+    }).then(function (s) {
+      say('');
+      video.srcObject = s;
+      var p = video.play(); if (p && p.catch) { p.catch(function () {}); }
+      s.getVideoTracks().forEach(function (t) { t.onended = function () { retry('Sorgente scollegata: riprovo…'); }; });
+    }).catch(function (e) {
+      retry(e && e.message && e.message.indexOf('Sorgente') === 0 ? e.message + ' (riprovo)'
+        : 'Sorgente locale non disponibile (' + ((e && e.name) || 'errore') + '): riprovo…');
+    });
+  }
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', function () { if (!stream) { start(); } });
+  }
+  start();
+})();`;

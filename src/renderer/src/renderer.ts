@@ -37,6 +37,7 @@ import { DataConnectorManager } from './dataConnector/dataConnectorManager';
 // layouts/resources) and the data connector manager (for connector scripts) so
 // the two can never drift apart.
 import { initQueueDuck } from './onda/duck';
+import { initCaptureFrames } from './onda/captureframes';
 import { initDirector, noteWidget, setPlayerAction } from './onda/director';
 
 // Multi display (Onda 0.131.0): ogni uscita ha il suo server interno; la porta arriva nell'indirizzo della pagina
@@ -800,6 +801,7 @@ window.playerAPI.onUpdateMouseEnabled((enabled) => {
 
 const init = async () => {
   initQueueDuck();            // Onda: audio dei contenuti più basso durante le chiamate della coda
+  initCaptureFrames();          // Onda: sorgente locale nei layout
   initDirector();             // Onda: zone a comparsa delle composizioni
   void applyBrand();          // Onda: nome del partner nella barra e nel titolo (Onda 0.127.0)
   const config = await window.apiHandler.loadConfig();

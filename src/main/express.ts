@@ -18,6 +18,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
+import { CAPTURE_SCRIPT, capturePage } from './onda/capture';
 import { filePort } from './onda/output';
 import { catalogFile, catalogImage, productPage, productState } from './onda/catalog';
 import { splashFile } from './onda/onda';
@@ -92,6 +93,14 @@ export async function createFileServer(
       return;
     }
     res.sendFile(join(app.getAppPath(), 'resources', 'onda-splash.svg'));    // logo Onda animato
+  });
+
+  // Onda: sorgente locale (scheda di acquisizione del PC), vedi onda/capture.ts
+  server.get('/onda/capture', (_req, res) => {
+    res.set('Cache-Control', 'no-store').type('html').send(capturePage());
+  });
+  server.get('/onda/capture.js', (_req, res) => {
+    res.set('Cache-Control', 'no-store').type('application/javascript').send(CAPTURE_SCRIPT);
   });
 
   // Onda: scheda prodotto (scanner) dal catalogo in cache, vedi onda/catalog.ts

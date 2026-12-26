@@ -156,7 +156,24 @@ export function isPlayerUrl(url: string): boolean {
 }
 
 /** Permesso chiesto da una pagina: alle pagine del player come prima (solo la posizione), alle esterne niente. */
+/** La pagina della sorgente locale (capture.ts) del server interno di questa uscita: lei sola usa la videocamera. */
+export function captureAllowed(permission: string, requestingUrl: string): boolean {
+  if (permission !== 'media') {
+    return false;
+  }
+  try {
+    const u = new URL(requestingUrl);
+    return u.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(u.hostname) &&
+      Number(u.port) === filePort() && u.pathname === '/onda/capture';
+  } catch {
+    return false;
+  }
+}
+
 export function permissionAllowed(permission: string, requestingUrl: string): boolean {
+  if (captureAllowed(permission, requestingUrl)) {
+    return true;
+  }
   // about:, data: e blob: qui non si sa di chi sono (la richiesta non porta il frame): niente permessi
   return !!requestingUrl && !/^(about|data|blob):/.test(requestingUrl) && isPlayerUrl(requestingUrl) &&
     permission === 'geolocation';
