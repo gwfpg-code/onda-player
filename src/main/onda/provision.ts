@@ -21,7 +21,7 @@ import { captureReport } from './capture';
 import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, screen } from 'electron';
 import { execFileSync } from 'child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'fs';
 import { hostname } from 'os';
 import { join } from 'path';
 import { cleanBrand } from './brand';
@@ -87,13 +87,21 @@ function writeSettings(patch: OndaSettings) {
 
 let secretCache = '';
 
+export function gateToken(s: string): string {
+  const h = createHash('sha256').update(s).digest('hex');
+  return createHash('sha256').update(`onda-engine-gate:${h}`).digest('hex');
+}
+
 /** Motore, livello 2 (Onda 0.131.0): identità del player sulle richieste al motore (XMDS e file), che l'edge fa
  *  controllare a Onda prima di passarle a Xibo. Vuote finché il player non è collegato a Onda. */
 export function engineHeaders(): Record<string, string> {
   if (!hardwareKey || !ondaUrl()) {
     return {};
   }
-  secretCache = secretCache || secret();
+  // settima revisione: al motore non va il segreto del dispositivo (chi gestisce o registra il motore potrebbe
+  // presentarsi a Onda al posto dello schermo) ma un valore derivato, che Onda sa ricalcolare e che apre solo il
+  // portinaio del motore: sha256("onda-engine-gate:" + sha256(segreto)), come app/engine_gate.py gate_token
+  secretCache = secretCache || gateToken(secret());
   return { 'X-Onda-Hardware-Key': hardwareKey, 'X-Onda-Secret': secretCache };
 }
 
@@ -127,15 +135,19 @@ function secret(): string {
   return secretMem;
 }
 
+const failFile = () => `${identityFile()}.errori`;
+
 function readOrCreateSecret(): string {
   try {
     if (existsSync(identityFile())) {
       const data = JSON.parse(readFileSync(identityFile(), 'utf-8'));
       if (typeof data.secret_enc === 'string' && data.secret_enc) {
         const s = safeStorage.decryptString(Buffer.from(data.secret_enc, 'base64'));
-        if (s.length >= 32) {
-          return s;
+        if (s.length < 32) {
+          throw new Error('segreto decifrato non valido');
         }
+        rmSync(failFile(), { force: true });
+        return s;
       } else if (typeof data.secret === 'string' && data.secret.length >= 32) {
         if (osProtection()) {
           writeSecret(data.secret);          // segreto di prima, in chiaro: da ora cifrato
@@ -144,11 +156,26 @@ function readOrCreateSecret(): string {
       }
     }
   } catch (e) {
-    // segreto cifrato da un altro utente o su un altro PC (disco copiato): non si legge. Si riparte con uno nuovo:
-    // Onda lo rifiuta finché il dispositivo non si rilascia da Onda Admin, come per un player reinstallato.
-    console.error('[ONDA] Identità del player non leggibile, ne creo una nuova', e instanceof Error ? e.message : e);
+    // segreto cifrato che non si legge. Può essere definitivo (disco copiato su un altro PC, altro utente di Windows)
+    // o passeggero (chiave di Chromium in «Local State» non ancora leggibile dopo uno spegnimento brusco). Settima
+    // revisione: il file NON si sovrascrive subito. Per questo avvio si usa un segreto provvisorio (Onda lo rifiuta
+    // senza cambiare niente) e solo dopo 3 avvii falliti di fila se ne crea uno nuovo, tenendo una copia del vecchio:
+    // da lì serve rilasciare il dispositivo da Onda Admin, come per un player reinstallato.
+    let fails = 1;
+    try {
+      fails = (parseInt(readFileSync(failFile(), 'utf-8'), 10) || 0) + 1;
+    } catch { /* primo errore */ }
+    console.error(`[ONDA] Identità del player non leggibile (avvio ${fails} di 3 prima di crearne una nuova)`,
+      e instanceof Error ? e.message : e);
+    if (fails < 3) {
+      try {
+        writeFileSync(failFile(), `${fails}`);
+      } catch { /* si riprova al prossimo avvio */ }
+      return randomBytes(32).toString('hex');
+    }
     try {
       copyFileSync(identityFile(), `${identityFile()}.illeggibile`);     // per l'assistenza: non si perde
+      rmSync(failFile(), { force: true });
     } catch { /* niente da salvare */ }
   }
   const s = randomBytes(32).toString('hex');

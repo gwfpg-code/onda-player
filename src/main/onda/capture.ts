@@ -59,12 +59,27 @@ export const CAPTURE_SCRIPT = `(function () {
   }
   function stop() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
   function retry(t) { stop(); say(t); clearTimeout(timer); timer = setTimeout(start, 10000); }
-  function open(deviceId) {
+  var busy = false;
+  function open(deviceId, audioId) {
     var v = { width: { ideal: 1920 }, height: { ideal: 1080 } };
     if (deviceId) { v.deviceId = { exact: deviceId }; }
-    return navigator.mediaDevices.getUserMedia({ video: v, audio: audio });
+    // l'audio è solo quello della scheda scelta (stesso gruppo del video): mai il microfono predefinito del PC
+    return navigator.mediaDevices.getUserMedia({ video: v, audio: audioId ? { deviceId: { exact: audioId } } : false });
+  }
+  function withAudio(s) {
+    if (!audio) { return s; }
+    var cur = s.getVideoTracks()[0], set = cur ? cur.getSettings() : {};
+    return navigator.mediaDevices.enumerateDevices().then(function (all) {
+      var mic = all.filter(function (d) { return d.kind === 'audioinput' && set.groupId && d.groupId === set.groupId &&
+        d.deviceId !== 'default' && d.deviceId !== 'communications'; })[0];
+      if (!mic) { return s; }
+      stop();
+      return open(set.deviceId, mic.deviceId).then(function (s2) { stream = s2; return s2; });
+    });
   }
   function start() {
+    if (busy) { return; }
+    busy = true;
     clearTimeout(timer);
     open(null).then(function (s) {
       stream = s;
@@ -79,13 +94,15 @@ export const CAPTURE_SCRIPT = `(function () {
         stop();
         return open(want.deviceId).then(function (s2) { stream = s2; return s2; });
       });
-    }).then(function (s) {
+    }).then(withAudio).then(function (s) {
+      busy = false;
       say('');
       report('playing');
       video.srcObject = s;
       var p = video.play(); if (p && p.catch) { p.catch(function () {}); }
       s.getVideoTracks().forEach(function (t) { t.onended = function () { report('error', 'scollegata'); retry('Sorgente scollegata: riprovo…'); }; });
     }).catch(function (e) {
+      busy = false;
       report(e && e.message && e.message.indexOf('Sorgente') === 0 ? 'missing' : 'error', (e && e.name) || '');
       retry(e && e.message && e.message.indexOf('Sorgente') === 0 ? e.message + ' (riprovo)'
         : 'Sorgente locale non disponibile (' + ((e && e.name) || 'errore') + '): riprovo…');

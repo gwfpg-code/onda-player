@@ -32,7 +32,10 @@ window.out = {};
 fetch("http://localhost:9696/info").then(r => r.text()).then(t => out.info = t, e => out.info = "BLOCCATA");
 navigator.geolocation.getCurrentPosition(() => out.geo = "CONCESSA", (e) => out.geo = "NEGATA:" + e.code);
 // sorgente locale (Onda 0.132.0): la videocamera è solo della pagina /onda/capture del server interno
-navigator.mediaDevices.getUserMedia({ video: true }).then(() => out.cam = "CONCESSA", (e) => out.cam = "NEGATA:" + e.name);
+// (una pagina http non ha nemmeno navigator.mediaDevices: vale come negata)
+if (navigator.mediaDevices) {
+  navigator.mediaDevices.getUserMedia({ video: true }).then(() => out.cam = "CONCESSA", (e) => out.cam = "NEGATA:" + e.name);
+} else { out.cam = "NEGATA:senza-api"; }
 fetch("http://localhost:9696/onda/capture/status", { method: "POST", headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ state: "playing", devices: ["finta"] }) }).then(() => out.status = "ARRIVATA", () => out.status = "BLOCCATA");
 const cf = document.createElement("iframe"); cf.allow = "camera"; cf.src = "http://localhost:9696/onda/capture?ostile";

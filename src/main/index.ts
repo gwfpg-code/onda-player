@@ -179,7 +179,11 @@ axios.interceptors.request.use(req => {
     }
     const origin = new URL(cms).host;
     req.beforeRedirect = (options: Record<string, any>) => {
-      if (options.host !== origin && options.hostname !== origin.split(':')[0]) {
+      // settima revisione: si tolgono se cambia l'host (porta compresa) o se il rinvio non è https
+      const proto = `${options.protocol || ''}`;
+      const host = `${options.host || options.hostname || ''}`;
+      const same = host === origin || (!origin.includes(':') && host === `${origin}:443`);
+      if (proto !== 'https:' || !same) {
         for (const h of Object.keys(options.headers || {})) {
           if (/^x-onda-/i.test(h)) {
             delete options.headers[h];
