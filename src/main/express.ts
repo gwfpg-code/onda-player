@@ -18,7 +18,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { CAPTURE_SCRIPT, capturePage } from './onda/capture';
+import { CAPTURE_SCRIPT, capturePage, noteCapture } from './onda/capture';
 import { filePort } from './onda/output';
 import { catalogFile, catalogImage, productPage, productState } from './onda/catalog';
 import { splashFile } from './onda/onda';
@@ -98,6 +98,10 @@ export async function createFileServer(
   // Onda: sorgente locale (scheda di acquisizione del PC), vedi onda/capture.ts
   server.get('/onda/capture', (_req, res) => {
     res.set('Cache-Control', 'no-store').type('html').send(capturePage());
+  });
+  server.post('/onda/capture/status', (req, res) => {
+    noteCapture(req.body);
+    res.sendStatus(204);
   });
   server.get('/onda/capture.js', (_req, res) => {
     res.set('Cache-Control', 'no-store').type('application/javascript').send(CAPTURE_SCRIPT);

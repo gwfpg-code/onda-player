@@ -17,6 +17,7 @@
  *   onda/splash.<ext>    logo del cliente per la schermata di attesa
  */
 import { handleRemote, remoteAvailable } from './remote';
+import { captureReport } from './capture';
 import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, screen } from 'electron';
 import { execFileSync } from 'child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
@@ -299,6 +300,7 @@ export async function hello(): Promise<any> {
         touch: sentTouch, security: securityReport(), queue_server: queueReport(),
         timed_plays: sentTimed.length ? sentTimed : undefined,
         covered: sentCover.length ? sentCover : undefined,
+        capture: captureReport(),              // sorgente locale: schede video viste e stato (Onda 0.133.0)
       }),
       signal: AbortSignal.timeout(15000),
     });
