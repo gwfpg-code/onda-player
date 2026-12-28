@@ -45,7 +45,8 @@ app.whenReady().then(async () => {
     // invito visibile, chrome a tutto schermo
     check(await js(chrome, "!document.getElementById('invite').hidden"), "invito non visibile");
     check(await js(chrome, "document.getElementById('invite').textContent") === stubs.settings.touch.invite, "testo invito");
-    check(chrome.getBounds().height === win.getContentBounds().height, "chrome non a tutto schermo");
+    // sotto xvfb le misure della finestra arrivano con un po' di ritardo: si aspetta invece di controllare subito
+    await until(() => chrome.getBounds().height === win.getContentBounds().height, 5000, "chrome non a tutto schermo");
     step("invito");
 
     // tocco: si apre la prima pagina, audio del loop spento, barra in basso
