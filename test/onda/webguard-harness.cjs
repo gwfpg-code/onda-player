@@ -12,6 +12,7 @@ const os = require("os");
 const path = require("path");
 
 app.commandLine.appendSwitch("no-sandbox");
+app.commandLine.appendSwitch("use-fake-device-for-media-stream");      // videocamera finta per la sorgente locale
 app.commandLine.appendSwitch("host-resolver-rules", "MAP *.test 127.0.0.1");
 const hits = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,6 +31,12 @@ const HOSTILE = `<!doctype html><body><h1>Sito esterno</h1><script>
 window.out = {};
 fetch("http://localhost:9696/info").then(r => r.text()).then(t => out.info = t, e => out.info = "BLOCCATA");
 navigator.geolocation.getCurrentPosition(() => out.geo = "CONCESSA", (e) => out.geo = "NEGATA:" + e.code);
+// sorgente locale (Onda 0.132.0): la videocamera è solo della pagina /onda/capture del server interno
+navigator.mediaDevices.getUserMedia({ video: true }).then(() => out.cam = "CONCESSA", (e) => out.cam = "NEGATA:" + e.name);
+fetch("http://localhost:9696/onda/capture/status", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ state: "playing", devices: ["finta"] }) }).then(() => out.status = "ARRIVATA", () => out.status = "BLOCCATA");
+const cf = document.createElement("iframe"); cf.allow = "camera"; cf.src = "http://localhost:9696/onda/capture?ostile";
+document.body.appendChild(cf);
 navigator.permissions.query({ name: "geolocation" }).then(p => out.perm = p.state, () => out.perm = "errore");
 // frame about:srcdoc e blob: creati dalla pagina esterna: sono suoi, non del player (quarta revisione)
 const sd = document.createElement("iframe");
@@ -43,7 +50,11 @@ app.whenReady().then(async () => {
   try {
     const G = require(process.env.WEBGUARD_MODULE);
     // finto server interno del player (porta 9696) e sito esterno
+    const CAM = `<!doctype html><body><script>navigator.mediaDevices.getUserMedia({ video: true })
+      .then(() => window.cam = "CONCESSA", (e) => window.cam = "NEGATA:" + e.name);</script></body>`;
     await listen(9696, (req, res) => { hits["9696" + req.url] = (hits["9696" + req.url] || 0) + 1;
+      if (req.url.startsWith("/onda/capture?") || req.url.startsWith("/altra-pagina")) {
+        res.writeHead(200, { "content-type": "text/html" }); return res.end(CAM); }
       res.writeHead(200, { "access-control-allow-origin": "*" }); res.end("SEGRETO-DEL-PLAYER"); });
     const site = await listen(0, (req, res) => {
       hits[req.url] = (hits[req.url] || 0) + 1;
@@ -56,6 +67,8 @@ app.whenReady().then(async () => {
     const page = path.join(dir, "player.html");
     fs.writeFileSync(page, `<!doctype html><body style="background:#123;color:#fff"><h1>Player</h1>
       <iframe id="f" src="http://sito.test:${port}/" style="width:600px;height:300px"></iframe>
+      <iframe id="c" allow="camera; microphone" src="http://localhost:9696/onda/capture?label=" style="width:200px;height:100px"></iframe>
+      <iframe id="a" allow="camera; microphone" src="http://localhost:9696/altra-pagina" style="width:200px;height:100px"></iframe>
       <script>window.ticks = 0; setInterval(() => window.ticks++, 50);</script></body>`);
     const win = new BrowserWindow({ width: 1000, height: 700, show: true, backgroundColor: "#000",
       webPreferences: { sandbox: false, webSecurity: true } });
@@ -67,7 +80,7 @@ app.whenReady().then(async () => {
     const frame = () => win.webContents.mainFrame.frames[0];
     await until(() => frame() && frame().url.startsWith("http://sito.test"), 15000, "iframe esterno caricato");
     await until(async () => { const o = await frame().executeJavaScript("JSON.stringify(window.out||{})");
-      const v = JSON.parse(o); return v.info && v.geo && v.perm && v.srcdoc && v.blob; }, 15000, "risultati della pagina esterna");
+      const v = JSON.parse(o); return v.info && v.geo && v.perm && v.srcdoc && v.blob && v.cam && v.status; }, 15000, "risultati della pagina esterna");
     const out = JSON.parse(await frame().executeJavaScript("JSON.stringify(window.out)"));
     check(out.info === "BLOCCATA" && !hits["9696/info"], "server interno raggiunto dalla pagina esterna: " + out.info);
     step("server interno irraggiungibile");
@@ -81,6 +94,17 @@ app.whenReady().then(async () => {
       && G.permissionAllowed("geolocation", "http://localhost:9696/widget.html")
       && !G.permissionAllowed("media", "http://localhost:9696/widget.html"), "permessi del player cambiati");
     step("posizione alle pagine del player come prima");
+
+    // sorgente locale: videocamera alla sola pagina /onda/capture del server interno, messa dal player
+    const byUrl = (part) => win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes(part));
+    const camOf = async (part) => { await until(async () => byUrl(part) && await byUrl(part).executeJavaScript("window.cam || ''"),
+      15000, "esito della videocamera in " + part); return byUrl(part).executeJavaScript("window.cam"); };
+    check(await camOf("/onda/capture?label=") === "CONCESSA", "videocamera negata alla pagina della sorgente locale");
+    check((await camOf("/altra-pagina")).startsWith("NEGATA"), "videocamera a un'altra pagina del server interno");
+    check(`${out.cam}`.startsWith("NEGATA"), "videocamera alla pagina esterna: " + out.cam);
+    check(out.status === "BLOCCATA" && !hits["9696/onda/capture/status"], "stato della sorgente scritto dalla pagina esterna");
+    check(!hits["9696/onda/capture?ostile"], "pagina della sorgente locale aperta dentro la pagina esterna");
+    step("videocamera solo alla pagina della sorgente locale");
 
     // processo separato: una pagina esterna bloccata in un ciclo infinito non ferma il player
     check(frame().osProcessId !== win.webContents.mainFrame.osProcessId, "pagina esterna nello stesso processo del player");

@@ -14,6 +14,7 @@ module.exports = { sent: [], pkg: { sources: [{ id: "SRC-SCANNER", types: ["barc
 EOS
 printf "%s\n" "const s = require(\"$OUT/stubs.cjs\");" "export function readSettings() { return s.settings; }" > "$OUT/provision.ts"
 printf "%s\n" "const s = require(\"$OUT/stubs.cjs\");" "export function currentPackage() { return s.pkg; }" \
+  "export function currentLoopWidget() { return s.widget || 0; }" \
   "export function executeLocal(source: string, ip: string, event: any) { s.sent.push({ source, ip, event }); return { result: \"executed\" }; }" > "$OUT/events.ts"
 npx -y esbuild@0.24.0 "$OUT/touch.ts" --bundle --platform=node --format=cjs --external:electron --external:"$OUT/stubs.cjs" \
   --outfile="$OUT/touch.cjs" --log-level=warning
