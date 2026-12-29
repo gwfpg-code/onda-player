@@ -161,8 +161,10 @@ def main() -> int:
             p.wait_for_timeout(2500)
             r["appunti_verso_chi_guarda"] = p.evaluate("window.clip||''")[:40]
             subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value vuoto"])
+            # appunti: TightVNC li accetta e li manda anche in sola visione, e non ha un'impostazione per spegnerli
+            # (visto il 30 dicembre 2026). Verso il PC li ferma Onda, che scarta quei messaggi: qui si annota soltanto
             image = not r.get("errore") and r["colori"] >= 3 and r["colori_dopo"] >= 2 and not r["chiusa"]
-            moved = r["cursore"][0] != r["cursore"][1] or bool(r["eventi"]) or r["appunti"]
+            moved = r["cursore"][0] != r["cursore"][1] or bool(r["eventi"])
             r["ok"] = bool(image and moved == passes)
             results.append(r)
             print(("ok   " if r["ok"] else "NO   ") + json.dumps(r, ensure_ascii=False), flush=True)

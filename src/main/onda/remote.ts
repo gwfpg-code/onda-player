@@ -249,7 +249,7 @@ function startX11vnc(s: Session, req: Request, port: number): ChildProcess {
     '-passwdfile', `rm:${pw}`,         // x11vnc cancella il file appena letto
     '-once', '-timeout', '120', '-noxdamage', '-nolookup', '-quiet', '-norc'];
   if (req.view_only) {
-    args.push('-viewonly');
+    args.push('-viewonly', '-nosel');   // -nosel: gli appunti del PC non arrivano a chi guarda (né viceversa)
   }
   const child = spawn(which('x11vnc'), args, { stdio: ['ignore', 'ignore', 'pipe'] });
   let errText = '';
@@ -288,6 +288,7 @@ async function startTightVnc(s: Session, req: Request, port: number): Promise<Ch
   await dword('RemoveWallpaper', 0);
   await dword('EnableFileTransfers', 0);
   await dword('AlwaysShared', 1);
+  // mouse e tastiera. Gli appunti no: TightVNC non ha un'impostazione per spegnerli, quelli verso il PC li scarta Onda
   await dword('BlockRemoteInput', req.view_only ? 1 : 0);
   await reg(['add', TVN_KEY, '/v', 'Password', '/t', 'REG_BINARY', '/d', req.password_vnc, '/f']);
   // a fine sessione la password non resta nel registro
