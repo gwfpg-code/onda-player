@@ -1,0 +1,41 @@
+name: 'Onda Player - controllo remoto su Windows (TightVNC)'
+
+# Server VNC vero con le impostazioni di src/main/onda/remote.ts: in sola visione non deve passare niente.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['test/vnc/**', 'src/main/onda/remote.ts', '.github/workflows/onda-vnc-windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q fastapi uvicorn websockets cryptography playwright
+      - run: python -m playwright install chromium
+      - name: TightVNC e noVNC
+        shell: powershell
+        run: |
+          $v = '2.8.85'
+          $sha = 'd8fbed7b27ebab86df6f780f6e86f723668f3715cee521ccaa4568812aef5f3e'
+          $msi = Join-Path $env:RUNNER_TEMP 'tvnc.msi'; $dir = Join-Path $env:RUNNER_TEMP 'tvnc'
+          Invoke-WebRequest "https://www.tightvnc.com/download/$v/tightvnc-$v-gpl-setup-64bit.msi" -OutFile $msi
+          if ((Get-FileHash $msi -Algorithm SHA256).Hash.ToLower() -ne $sha) { throw 'TightVNC: impronta SHA-256 diversa' }
+          Start-Process msiexec.exe -Wait -ArgumentList '/a', $msi, '/qn', "TARGETDIR=$dir"
+          $exe = (Get-ChildItem $dir -Recurse -Filter tvnserver.exe | Select-Object -First 1).FullName
+          "TVNSERVER=$exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $nv = Join-Path $env:RUNNER_TEMP 'novnc'
+          git clone -q --depth 1 -b v1.5.0 https://github.com/novnc/noVNC $nv
+          "NOVNC=$nv" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Prova
+        run: python test/vnc/view-only-windows.py
+        env: { PYTHONIOENCODING: utf-8 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: vnc-windows, path: risultati, if-no-files-found: ignore }
