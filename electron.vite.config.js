@@ -80,6 +80,7 @@ export default defineConfig(({mode}) => {
         },
       },
       resolve: {
+        conditions: ['browser'], // uuid senza node:crypto
         alias: {
           ...alias,
         },

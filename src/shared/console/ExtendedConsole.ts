@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import he from 'he';
 
 import type { ConsoleDB, LogEntry } from './ConsoleDB';
-import { flatLogObj, FlattenedObject, flattenObject, unflattenObject } from '../../main/common/parser';
+import { flatLogObj, FlattenedObject, flattenObject, unflattenObject } from '../flatten';
 import { LogCategoryType } from '../loggerLib';
 import { sanitizeLogArgs } from './errorSummary';
 

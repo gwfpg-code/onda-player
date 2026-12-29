@@ -373,7 +373,15 @@ export function attachTouch(w: BrowserWindow, forwardKeys?: (event: Electron.Eve
   chrome.webContents.on('did-finish-load', () => render());
   void chrome.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(CHROME_HTML)}`);
   w.contentView.addChildView(chrome);
-  w.on('resize', () => render());
+  let settle: NodeJS.Timeout | null = null;
+  w.on('resize', () => {
+    render();
+    // su X11 l'avviso può arrivare prima delle misure nuove: si ricontrolla quando la finestra si è fermata
+    if (settle) {
+      clearTimeout(settle);
+    }
+    settle = setTimeout(() => render(), 400);
+  });
   setInterval(() => { if (!sess) { update(); } }, 30 * 1000);     // orari di accensione
   applyTouchConfig();
 }
