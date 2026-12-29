@@ -80,8 +80,9 @@ export default defineConfig(({mode}) => {
         },
       },
       resolve: {
-        conditions: ['browser'], // uuid senza node:crypto
         alias: {
+          // versione per il browser: quella per Node usa node:crypto, che nella sandbox non c'è
+          'uuid': resolve(__dirname, 'node_modules/uuid/dist/index.js'),
           ...alias,
         },
       },

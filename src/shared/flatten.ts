@@ -1,5 +1,22 @@
 // Onda: funzioni di common/parser.ts che servono anche al preload. In un file a parte, senza import: il preload gira con
 // la sandbox accesa e parser.ts si porta dietro moduli di Node (child_process, dal rilevamento della posizione).
+export function stringify(obj: any) {
+    let cache: unknown[] | null = [];
+    let str = JSON.stringify(obj, function(_key, value) {
+        if (typeof value === "object" && value !== null) {
+            if (cache !== null && cache.indexOf(value) !== -1) {
+                // Circular reference found, discard key
+                return;
+            }
+            // Store value in our collection
+            (cache !== null) && cache.push(value);
+        }
+        return value;
+    });
+    cache = null; // reset the cache
+    return str;
+}
+
 export function flatLogObj(logObjArr: any[]) {
     let logStr = '';
 

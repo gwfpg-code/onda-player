@@ -41,24 +41,7 @@ export function setExpiry(duration: DurationLike) {
     return DateTime.now().plus(duration).toFormat('yyyy-MM-dd HH:mm:ss');
 }
 
-export function stringify(obj: any) {
-    let cache: unknown[] | null = [];
-    let str = JSON.stringify(obj, function(_key, value) {
-        if (typeof value === "object" && value !== null) {
-            if (cache !== null && cache.indexOf(value) !== -1) {
-                // Circular reference found, discard key
-                return;
-            }
-            // Store value in our collection
-            (cache !== null) && cache.push(value);
-        }
-        return value;
-    });
-    cache = null; // reset the cache
-    return str;
-}
-
-export {flatLogObj, flattenObject, unflattenObject} from '../../shared/flatten';
+export {flatLogObj, flattenObject, stringify, unflattenObject} from '../../shared/flatten';
 export type {FlattenedObject, FlattenOptions, UnflattenOptions} from '../../shared/flatten';
 
 /**
