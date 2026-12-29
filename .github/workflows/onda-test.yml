@@ -4,7 +4,7 @@ name: 'Onda Player - prove'
 on:
   push:
     branches: ['**']
-    paths: ['src/main/onda/**', 'src/main/index.ts', 'test/onda/**', 'scripts/test-touch.sh', 'scripts/test-hours.sh', 'scripts/test-webguard.sh', '.github/workflows/onda-test.yml']
+    paths: ['src/main/onda/**', 'src/main/index.ts', 'test/onda/**', 'scripts/test-touch.sh', 'scripts/test-hours.sh', 'scripts/test-webguard.sh', 'scripts/test-preload.sh', 'src/preload/**', 'electron.vite.config.js', '.github/workflows/onda-test.yml']
   workflow_dispatch:
 
 jobs:
@@ -26,3 +26,8 @@ jobs:
         env: { XVFB: 'xvfb-run -a' }
       - name: Build completa
         run: npm run build
+      - name: Preload con la sandbox accesa e avvio del player
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          sh scripts/test-preload.sh
+        env: { XVFB: 'xvfb-run -a' }

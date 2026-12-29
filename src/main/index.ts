@@ -942,7 +942,9 @@ const createWindow = async () => {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false,
+      // Onda: acceso (Xibo lo tiene spento). Una pagina che sfruttasse un difetto di Chromium resta chiusa nel suo
+      // processo; il preload è un file unico, senza moduli di Node (electron.vite.config.js)
+      sandbox: true,
       // Onda (4.0.13-onda.32): acceso. Spento (come nel player di Xibo) una pagina esterna in un widget poteva leggere
       // la pagina del player e i servizi della rete della sede; il resto lo blocca onda/webguard.ts
       webSecurity: true,

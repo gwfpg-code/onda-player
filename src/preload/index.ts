@@ -18,8 +18,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with Xibo.  If not, see <http://www.gnu.org/licenses/>.
  */
-// @ts-ignore
-import { contextBridge, ipcRenderer } from 'electron/renderer';
+import { contextBridge, ipcRenderer } from 'electron';
 import { createExtendedConsole, registerConfigAdapter, serializeArgs } from '../shared/console/ExtendedConsole';
 import { ApiHandler, ConfigData, PlayerAPI } from '../shared/types';
 import { IXlrEvents } from '@xibosignage/xibo-layout-renderer';

@@ -71,10 +71,12 @@ export default defineConfig(({mode}) => {
     },
     preload: {
       build: {
-        externalizeDeps: {exclude: devLibraries},
-        bytecode: true,
+        // Onda: con la sandbox il preload non può caricare moduli né il bytecode di V8 (vuole fs e vm): un file unico
+        externalizeDeps: false,
+        bytecode: false,
         rollupOptions: {
-          external: [],
+          external: ['electron'],
+          output: {format: 'cjs', inlineDynamicImports: true},
         },
       },
       resolve: {
