@@ -52,13 +52,14 @@ app.whenReady().then(async () => {
       sizes.push(JSON.stringify([chrome.getBounds(), win.getContentBounds(), win.getBounds()]));
       return chrome.getBounds().height === win.getContentBounds().height;
     }, 5000, "chrome non a tutto schermo").catch((e) => { throw new Error(e.message + " " + [...new Set(sizes)].slice(-6).join(" | ")); });
-    for (const visible of [false, true]) {
-      const before = win.getContentBounds().height;
-      win.setMenuBarVisibility(visible);
-      await until(() => win.getContentBounds().height !== before, 5000, "la barra del menu non cambia l'area utile");
+    // l'area utile che cambia senza 'resize', provocata sempre: sotto xvfb la barra del menu a volte non la cambia
+    const real = win.getContentBounds.bind(win);
+    for (const less of [27, 0]) {
+      win.getContentBounds = () => { const b = real(); return { ...b, height: b.height - less }; };
       await until(() => chrome.getBounds().height === win.getContentBounds().height, 5000,
-        "barra del menu " + (visible ? "visibile" : "nascosta") + ": viste con le misure vecchie");
+        "area utile cambiata di " + less + " senza resize: viste con le misure vecchie");
     }
+    delete win.getContentBounds;
     step("invito");
 
     // tocco: si apre la prima pagina, audio del loop spento, barra in basso
