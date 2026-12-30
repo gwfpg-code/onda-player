@@ -93,6 +93,7 @@ document.getElementById('stay').onclick=function(){say('activity')};
 </script></body></html>`;
 
 let page = 0;
+let drawn = '';          // misure dell'ultimo disegno
 
 function bounds() {
   const b = win!.getContentBounds();
@@ -104,6 +105,7 @@ function render(text = '') {
     return;
   }
   const { width, height } = bounds();
+  drawn = `${width}x${height}`;
   if (mode === 'off') {
     chrome.setVisible(false);
   } else {
@@ -382,6 +384,17 @@ export function attachTouch(w: BrowserWindow, forwardKeys?: (event: Electron.Eve
     }
     settle = setTimeout(() => render(), 400);
   });
+  // L'area utile può cambiare senza 'resize': la barra del menu che appare toglie 27 pixel e la finestra resta uguale
+  // (Electron su Linux, misurato il 30 dicembre 2026). Le viste resterebbero più alte della finestra.
+  setInterval(() => {
+    if (w.isDestroyed()) {
+      return;
+    }
+    const { width, height } = bounds();
+    if (`${width}x${height}` !== drawn) {
+      render();
+    }
+  }, 1000);
   setInterval(() => { if (!sess) { update(); } }, 30 * 1000);     // orari di accensione
   applyTouchConfig();
 }

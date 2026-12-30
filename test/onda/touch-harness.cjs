@@ -45,13 +45,20 @@ app.whenReady().then(async () => {
     // invito visibile, chrome a tutto schermo
     check(await js(chrome, "!document.getElementById('invite').hidden"), "invito non visibile");
     check(await js(chrome, "document.getElementById('invite').textContent") === stubs.settings.touch.invite, "testo invito");
-    // sotto xvfb le misure della finestra arrivano con un po' di ritardo: si aspetta invece di controllare subito
+    // la barra del menu cambia l'area utile senza 'resize': le viste devono seguirla lo stesso
     const sizes = [];
     win.on("resize", () => sizes.push("resize " + JSON.stringify(win.getContentBounds())));
     await until(() => {
       sizes.push(JSON.stringify([chrome.getBounds(), win.getContentBounds(), win.getBounds()]));
       return chrome.getBounds().height === win.getContentBounds().height;
     }, 5000, "chrome non a tutto schermo").catch((e) => { throw new Error(e.message + " " + [...new Set(sizes)].slice(-6).join(" | ")); });
+    for (const visible of [false, true]) {
+      const before = win.getContentBounds().height;
+      win.setMenuBarVisibility(visible);
+      await until(() => win.getContentBounds().height !== before, 5000, "la barra del menu non cambia l'area utile");
+      await until(() => chrome.getBounds().height === win.getContentBounds().height, 5000,
+        "barra del menu " + (visible ? "visibile" : "nascosta") + ": viste con le misure vecchie");
+    }
     step("invito");
 
     // tocco: si apre la prima pagina, audio del loop spento, barra in basso
